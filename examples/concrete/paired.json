@@ -1,0 +1,39 @@
+{
+  "task_type": "regression",
+  "dataset": {
+    "source": "csv",
+    "path": "artifacts/m7-source/concrete-grouped.csv",
+    "expected_sha256": "3bc4e4b9682871f384c9845e403cf2f28911a3941a25f19419ec420e512877cc",
+    "provenance": "I-Cheng Yeh (1998), Concrete Compressive Strength, UCI dataset 165, DOI 10.24432/C5PK67, CC BY 4.0. Original rows with a derived composition group ID."
+  },
+  "columns": {
+    "features": [
+      "Cement",
+      "Blast Furnace Slag",
+      "Fly Ash",
+      "Water",
+      "Superplasticizer",
+      "Coarse Aggregate",
+      "Fine Aggregate",
+      "Age"
+    ],
+    "target": "Concrete compressive strength",
+    "group": "mixture_id",
+    "declared_outputs": [],
+    "ignored": []
+  },
+  "budget": {
+    "initial": 20,
+    "batch": 10,
+    "total": 100
+  },
+  "split_seed": 4101,
+  "paired_seeds": [
+    11,
+    29,
+    47,
+    71,
+    101
+  ],
+  "units": "MPa"
+}

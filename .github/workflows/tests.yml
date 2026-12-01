@@ -1,0 +1,49 @@
+name: SimPilot checks
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    name: Engine and CLI reproduction
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.lock
+      - name: Install engine and plotting dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gnuplot-nox
+          python -m pip install -r requirements.lock
+          python -m pip check
+      - name: Run offline engine checks
+        run: bash scripts/ci-engine.sh
+
+  postgres:
+    name: PostgreSQL 16 workbench
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.lock
+            requirements-workbench.lock
+      - name: Install database, plotting and workbench dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends postgresql-16 gnuplot-nox
+          python -m pip install -r requirements-workbench.lock
+          python -m pip check
+      - name: Test migrations, claims and web recovery on a fresh PostgreSQL cluster
+        run: bash scripts/ci-postgres.sh

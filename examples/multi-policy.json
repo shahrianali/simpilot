@@ -1,0 +1,63 @@
+{
+  "task_type": "regression",
+  "dataset": {
+    "source": "synthetic_friedman1",
+    "generation_seed": 9026,
+    "n_samples": 240,
+    "n_features": 10,
+    "noise": 1
+  },
+  "columns": {
+    "features": [
+      "x1",
+      "x2",
+      "x3",
+      "x4",
+      "x5",
+      "x6",
+      "x7",
+      "x8",
+      "x9",
+      "x10"
+    ],
+    "target": "target",
+    "declared_outputs": [],
+    "ignored": []
+  },
+  "budget": {
+    "initial": 10,
+    "batch": 3,
+    "total": 14
+  },
+  "split_seed": 4101,
+  "paired_seeds": [
+    11
+  ],
+  "units": "synthetic response units",
+  "policies": [
+    {
+      "id": "random",
+      "strategy": "random",
+      "version": 1,
+      "parameters": {},
+      "label": "Uniform random"
+    },
+    {
+      "id": "forest_disagreement",
+      "strategy": "forest_disagreement",
+      "version": 1,
+      "parameters": {},
+      "label": "Forest disagreement"
+    },
+    {
+      "id": "random_alt",
+      "strategy": "random",
+      "version": 1,
+      "parameters": {
+        "seed_offset": 1
+      },
+      "label": "Uniform random (alternate stream)"
+    }
+  ],
+  "reference_policy": "random"
+}

@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.egg-info/
+build/
+
+.m5/
+artifacts/
+.env
+
+# Downloaded datasets stay local. The inventory is in docs/v2/.
+/datasets/

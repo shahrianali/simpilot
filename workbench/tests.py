@@ -1,0 +1,69 @@
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from threading import Barrier
+
+from django.db import DatabaseError, connection, connections, transaction
+from django.test import TransactionTestCase
+
+from simpilot.__main__ import execute
+from simpilot.protocol import match
+from simpilot.reporting import checksum, read
+from .models import RunAttempt
+from .service import claim, enqueue, run_claimed
+
+
+class QueueTests(TransactionTestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.store = Path(tmp.name)
+        self.enterContext(self.settings(STORE=self.store))
+        self.config = read(Path("examples/paired.json"))
+        self.config["dataset"].update(n_samples=240,generation_seed=5026)
+        self.config.update(budget=dict(initial=10,total=14,batch=3),paired_seeds=[11])
+
+    def test_postgres_claim_and_publication(self):
+        self.assertEqual(connection.vendor,"postgresql")
+        attempt = enqueue(self.config,"development","same")
+        self.assertEqual(enqueue(self.config,"development","same").pk,attempt.pk)
+        with self.assertRaises(ValueError):
+            enqueue(self.config,"final","same")
+        barrier = Barrier(2)
+
+        def compete():
+            try:
+                barrier.wait(timeout=10)
+                result = claim()
+                return result.pk if result else None
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            futures = [workers.submit(compete) for _ in range(2)]
+            self.assertCountEqual([f.result(timeout=15) for f in futures],[None,attempt.pk])
+        attempt.refresh_from_db()
+        run_claimed(attempt)
+        attempt.refresh_from_db()
+        self.assertEqual(attempt.state,"succeeded")
+        bundle = self.store/"attempts"/str(attempt.pk)
+        index = read(bundle/"artifact_manifest.json")
+        self.assertEqual(attempt.manifest,index)
+        refs = {Path(a.path).name:dict(bytes=a.size,sha256=a.sha256) for a in attempt.artifact_set.all()}
+        self.assertEqual(refs,index["files"])
+        for name,ref in refs.items():
+            self.assertEqual(checksum(bundle/name),ref["sha256"])
+        direct = execute("run",self.config,self.store/"cli")
+        match(direct["trajectories.json"],read(bundle/"trajectories.json"))
+        self.assertEqual(attempt.metricpoint_set.count(),24)
+        with self.assertRaises(DatabaseError),transaction.atomic():
+            type(attempt.run.spec).objects.filter(pk=attempt.run.spec_id).update(config={})
+
+    def test_stale_token_cannot_publish(self):
+        enqueue(self.config,"development","fencing")
+        old = claim()
+        RunAttempt.objects.filter(pk=old.pk).update(worker_token=None,state="failed")
+        with self.assertRaisesRegex(ValueError,"ownership"):
+            run_claimed(old)
+        self.assertFalse(old.artifact_set.exists())
+        self.assertFalse((self.store/"attempts"/str(old.pk)).exists())

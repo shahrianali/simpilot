@@ -1,0 +1,48 @@
+<section>
+<h2>Acquisition policies</h2>
+<p>The default comparison uses {% for p in defaults %}{{ p.strategy }} v{{ p.version }}{% if not forloop.last %} and {% endif %}{% endfor %}.</p>
+<label><input type="checkbox" name="custom_policies" id="custom-policies" disabled style="width:auto"> Configure policy variants</label>
+<fieldset id="policy-editor" hidden disabled>
+<legend>Variants in execution order</legend>
+<p>Give each variant a unique ID. Random v1 accepts an optional nonnegative integer <code>seed_offset</code>.</p>
+<div id="policy-rows"></div>
+<button type="button" id="add-policy">Add variant</button>
+<label>Reference policy ID<input name="reference_policy" placeholder="random"></label>
+<small>When the list has no variant with ID <code>random</code>, enter the ID to use for paired differences.</small>
+</fieldset>
+<template id="policy-row"><fieldset>
+<legend>Policy variant</legend><div class="grid">
+<label>Variant ID<input name="policy_id" maxlength="32" required></label>
+<label>Strategy<select name="strategy">{% for name,version in algorithms %}<option value="{{ name }}@{{ version }}">{{ name }} v{{ version }}</option>{% endfor %}</select></label>
+<label>Display label (optional)<input name="policy_label" maxlength="80"></label>
+<label>Parameters (JSON)<input name="parameters" value="{}"></label>
+</div><button type="button" data-remove>Remove variant</button>
+</fieldset></template>
+<noscript>Custom policy editing requires JavaScript. You can also submit a policy list through the JSON API.</noscript>
+</section>
+{{ defaults|json_script:"default-variants" }}
+<script>
+(() => {
+  const toggle = document.getElementById("custom-policies");
+  const editor = document.getElementById("policy-editor");
+  const rows = document.getElementById("policy-rows");
+  const template = document.getElementById("policy-row");
+  function addVariant(strategy, id) {
+    const row = template.content.firstElementChild.cloneNode(true);
+    row.querySelector("[name=policy_id]").value = id;
+    row.querySelector("[name=strategy]").value = strategy;
+    row.querySelector("[data-remove]").addEventListener("click", () => row.remove());
+    rows.appendChild(row);
+  }
+  const options = template.content.querySelector("select").options;
+  const defaults = JSON.parse(document.getElementById("default-variants").textContent);
+  for (const p of defaults) addVariant(p.strategy + "@" + p.version, p.id);
+  toggle.disabled = false;
+  document.getElementById("add-policy").addEventListener("click", () => addVariant(options[0].value, ""));
+  function showEditor() {
+    editor.hidden = editor.disabled = !toggle.checked;
+  }
+  toggle.addEventListener("change", showEditor);
+  showEditor();
+})();
+</script>

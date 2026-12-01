@@ -1,0 +1,69 @@
+# M5 local database and runner
+
+Run from the project root in Ubuntu with Python 3.12 and gnuplot (pngcairo). The engine-only CLI continues to use requirements.lock. The workbench adds Django and psycopg:
+
+```sh
+python3 -m venv .venv   # on a fresh checkout
+.venv/bin/python -m pip install -r requirements-workbench.lock
+```
+
+## PostgreSQL via Compose
+
+Choose a local database password. For Bash, read it interactively and export it before the first database startup:
+
+```sh
+read -rs -p "Local PostgreSQL password: " PGPASSWORD
+echo
+export PGPASSWORD
+docker compose up -d --wait db
+.venv/bin/python manage.py migrate
+```
+
+Defaults connect to database and user simpilot at 127.0.0.1:55432. PostgreSQL uses a named volume. Stop the service with `docker compose stop db`. For an existing isolated PostgreSQL installation, set PGHOST, PGPORT, PGDATABASE, PGUSER and optionally PGPASSWORD. Django integration tests create and drop a separate test database and require the role to have CREATEDB.
+
+## This workspace's verified native database
+
+The project-local PostgreSQL 16 cluster lives in .m5/pgdata and listens only on a Unix socket under the owner-only .m5 directory. To use it from the project root:
+
+```sh
+export PGHOST="$PWD/.m5/socket" PGPORT=55439 PGDATABASE=simpilot PGUSER="$(id -un)"
+.venv/bin/python manage.py check
+```
+
+The cluster was started for the M5 verification. To stop it, use `/usr/lib/postgresql/16/bin/pg_ctl -D .m5/pgdata stop`. After a stop, restart the last configuration with `/usr/lib/postgresql/16/bin/pg_ctl -D .m5/pgdata -l .m5/postgres.log restart`. Keep the private socket directory and permissions in place.
+
+## Submit and execute one run
+
+```sh
+.venv/bin/python manage.py enqueue_run --config examples/runner-smoke.json --mode development --key local-check-1
+.venv/bin/python manage.py run_next
+.venv/bin/python manage.py shell -c "from workbench.models import RunAttempt; a=RunAttempt.objects.get(run__submission_key='local-check-1'); print(a.pk,a.state,a.metricpoint_set.count(),a.artifact_set.count())"
+```
+
+Each run has its own ID and evaluation mode. The local submission key identifies one submission; a different key allows an intentional repeat. Specs are frozen after CSV/synthetic validation and budget/partition checks. A queued CSV is copied to .m5/store/datasets and its byte hash is checked at execution. The smoke config uses an independent synthetic source and development mode. Final mode records a test inspection with the dataset lineage.
+
+The command claims at most one attempt. A PostgreSQL transaction-level advisory lock serializes the short single-runner claim decision. The attempt row lock and owner token protect publication. Computation and hashing occur outside the transaction. Verified staging output is renamed on the same filesystem and its artifact references, metrics and success state commit together. A database rollback after rename can leave an unreferenced directory. Failed attempts retain their evidence. Use the attempt history and recovery controls described in the M6 web workflow below.
+
+Bundles are in .m5/store/attempts/<attempt UUID>. Read report.md and artifact_manifest.json there. Keep .m5/store, the database, and artifacts/evaluation-audit together for durable provenance. For tests:
+
+```sh
+.venv/bin/python manage.py test workbench -v 2
+.venv/bin/python -m unittest discover -s tests -v
+```
+
+## M6 web workflow
+
+Run from the project root using the PostgreSQL settings above. Apply migrations with `.venv/bin/python manage.py migrate`. Start two local processes in separate terminals with the same database environment:
+
+```sh
+.venv/bin/python manage.py runserver 127.0.0.1:8765
+.venv/bin/python manage.py run_next --watch
+```
+
+Open http://127.0.0.1:8765/. Upload a UTF-8 CSV, inspect up to five sample rows, and assign each column a role. Freeze the experiment, review split counts, duplicate counts, seeds and label budget, then queue development or final evaluation. Final evaluation scores test labels after every acquisition history freezes. The comparison, report and ZIP links read published artifacts. Refresh run details to see new checkpoints. Each attempt has its own results URL via the attempt query parameter.
+
+The worker updates its heartbeat every ten seconds and checks cancellation at checkpoint, stage and publication boundaries. A queued attempt cancels immediately. If a heartbeat is over two minutes old, explicitly recover the attempt from its details page to invalidate the worker token, then retry. Retry starts a numbered attempt for the same run, spec and mode. Progress survives failure; incomplete attempts show only measured checkpoints and have no completed ZIP. Keep the two processes local; use a stable DJANGO_SECRET_KEY environment variable for installations requiring stable Django signatures.
+
+### JSON API
+
+Use normal Django CSRF protection for state-changing requests, including the cookie and X-CSRFToken header. POST a multipart file and optional provenance to /api/datasets/. GET /api/datasets/{id}/ for schema and bounded preview. POST /api/experiments/ with dataset (UUID), columns (engine role declarations), budget, paired_seeds and optional split_seed/units. POST /api/experiments/{id}/runs/ with mode and a caller-generated key. Reusing the key with a different specification or mode returns 409. GET /api/runs/{id}/, results/, report/ or export/ for status, measurements, report and verified ZIP. POST cancel/, recover/ or retry/ on the same run; include the displayed attempt UUID to reject stale controls. Oversized files return 413. The workspace is a local single-owner service.

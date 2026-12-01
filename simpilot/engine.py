@@ -1,0 +1,139 @@
+from dataclasses import asdict
+import math
+import random
+from time import perf_counter
+
+import numpy as np
+from sklearn.ensemble import RandomForestRegressor
+
+from .data import digest
+from .oracle import LabelOracle
+from .policies import ALGORITHMS, resolve_policies, select_disagreement, select_random
+
+
+def partition(groups, seed, initial):
+    keys = sorted(set(groups.values()))
+    random.Random(seed).shuffle(keys)
+    n_test = math.ceil(len(keys) * .15)
+    n_val = math.ceil((len(keys) - n_test) * (.15 / .85))
+    test, validation = set(keys[:n_test]), set(keys[n_test:n_test+n_val])
+    parts = {"test": [], "validation": [], "pool": []}
+    for rid, key in groups.items():
+        name = "test" if key in test else "validation" if key in validation else "pool"
+        parts[name].append(rid)
+    if min(len(parts[k]) for k in ("test", "validation")) < 20:
+        raise ValueError("group-preserving split needs at least 20 validation and 20 test rows")
+    if type(initial) is not int or not 2 <= initial <= len(parts["pool"]):
+        raise ValueError("initial label count must be an integer from 2 through pool size")
+    return parts
+
+
+def acquire_random(oracle, batch_size, *, base_seed, round_index):
+    """Run one random acquisition and record its sampling seed in the ledger."""
+    variant = {"id": "random", "version": 1, "parameters": {}}
+    ids, seed, scores = select_random(variant, oracle.remaining_ids, None, batch_size,
+                                      base_seed, round_index)
+    return oracle.reveal(ids, round_index=round_index, seed=seed, scores=scores)
+
+
+def acquire_disagreement(oracle, pool_features, forest, batch_size, *, round_index):
+    """Score only this trajectory's remaining inputs, then reveal one ranked batch."""
+    candidates = {rid: pool_features[rid] for rid in oracle.remaining_ids}
+    ids, seed, scores = select_disagreement(None, candidates, forest, batch_size, None, round_index)
+    return oracle.reveal(ids, round_index=round_index, seed=seed, scores=scores)
+
+
+def fit(revealed, seed):
+    x, y = zip(*revealed)
+    forest = RandomForestRegressor(n_estimators=64, max_depth=10, min_samples_leaf=2,
+                                   n_jobs=1, random_state=seed)
+    return float(np.mean(y)), forest.fit(x, y)
+
+
+def baseline(rows, parts, initial, base_seed):
+    seeds = {purpose: int(digest([base_seed, purpose, 0])[:8], 16)
+             for purpose in ("initial", "learner")}
+    ids = random.Random(seeds["initial"]).sample(parts["pool"], initial)
+    oracle = LabelOracle({i: rows[i][1] for i in parts["pool"]})
+    labels = oracle.reveal(ids, round_index=0, seed=seeds["initial"])
+    mean, forest = fit([(rows[i][0], labels[i]) for i in ids], seeds["learner"])
+    metrics, predictions = evaluate(mean, forest, {i: rows[i] for i in parts["validation"]})
+    return dict(initial_ids=ids, reveal_history=[asdict(event) for event in oracle.history],
+                seeds=seeds, forest=forest.get_params(), validation=metrics), predictions
+
+
+def evaluate(mean, forest, validation):
+    val = list(validation)
+    x, actual = zip(*validation.values())
+    predictions = {"mean": np.full(len(val), mean), "forest": forest.predict(x)}
+    metrics = {}
+    for model, pred in predictions.items():
+        err = pred - actual
+        metrics[model] = dict(mae=float(np.abs(err).mean()), rmse=float(np.sqrt((err**2).mean())))
+    return metrics, [
+        dict(row_id=i, actual=y, mean=m, forest=f)
+        for i, y, m, f in zip(val, actual, predictions["mean"], predictions["forest"])]
+
+
+def validate_protocol(budget, seeds, pool_size):
+    initial, batch, total = (budget[k] for k in ("initial", "batch", "total"))
+    if any(type(n) is not int for n in (initial, batch, total)):
+        raise ValueError("budget counts must be integers")
+    if not 2 <= initial <= total <= pool_size or batch < 1:
+        raise ValueError("require 2 <= initial <= total <= pool size and batch >= 1")
+    if (total - initial + batch - 1) // batch > 50:
+        raise ValueError("at most 50 acquisition rounds")
+    if (not isinstance(seeds, list) or not seeds or any(type(s) is not int for s in seeds)
+            or len(set(seeds)) != len(seeds)):
+        raise ValueError("paired_seeds must be a nonempty list of unique integers")
+
+
+def compare(rows, parts, budget, seeds, on_checkpoint=None, *, policies=None):
+    """Run paired development trajectories on one fixed split."""
+    variants = resolve_policies({} if policies is None else {"policies": policies})
+    pool = sorted(parts["pool"])
+    validate_protocol(budget, seeds, len(pool))
+    features = {i: rows[i][0] for i in pool}
+    targets = {i: rows[i][1] for i in pool}
+    validation = {i: rows[i] for i in parts["validation"]}
+    traces = []
+    for seed in seeds:
+        initial_seed = int(digest([seed, "initial", 0])[:8], 16)
+        initial = random.Random(initial_seed).sample(pool, budget["initial"])
+        for variant in variants:
+            policy = variant["id"]
+            select = ALGORITHMS[variant["strategy"], variant["version"]].select
+            oracle = LabelOracle(targets)
+            known = oracle.reveal(initial, round_index=0, seed=initial_seed)
+            checkpoints = []
+            round_index = 0
+            selection_seconds = 0.0
+            while True:
+                learner_seed = int(digest([seed, "learner", round_index])[:8], 16)
+                start = perf_counter()
+                mean, forest = fit([(features[i], known[i]) for i in sorted(known)], learner_seed)
+                fitted = perf_counter()
+                metrics, predictions = evaluate(mean, forest, validation)
+                checkpoints.append(dict(round_index=round_index, label_count=oracle.label_count,
+                                        forest=forest.get_params(), validation=metrics,
+                                        predictions=predictions, fit_seconds=fitted-start,
+                                        evaluation_seconds=perf_counter()-fitted,
+                                        selection_seconds=selection_seconds))
+                if on_checkpoint:
+                    on_checkpoint(seed,policy,round_index,oracle.label_count,"validation",metrics)
+                left = budget["total"] - oracle.label_count
+                if left == 0:
+                    break
+                round_index += 1
+                size = min(budget["batch"], left)
+                start = perf_counter()
+                candidates = {rid: features[rid] for rid in oracle.remaining_ids}
+                selected, query_seed, scores = select(variant, candidates, forest, size, seed, round_index)
+                labels = oracle.reveal(selected, round_index=round_index, seed=query_seed, scores=scores)
+                selection_seconds = perf_counter() - start
+                if len(labels) != size or known.keys() & labels.keys():
+                    raise RuntimeError("acquisition failed to supply the requested number of new labels")
+                known.update(labels)
+            traces.append(dict(policy=policy, paired_seed=seed, checkpoints=checkpoints,
+                               history=[asdict(event) for event in oracle.history]))
+    return traces

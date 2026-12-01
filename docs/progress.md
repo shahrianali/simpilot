@@ -1,0 +1,196 @@
+# M1 and M2
+
+The workspace was empty on inspection. The Python package now validates explicit CSV roles, records source and parser identities, preserves groups across partitions, and runs an initial-label regression experiment independently of Django.
+
+## Executed commands and observed results
+
+Commands below are the Linux commands executed through the RTK WSL wrapper from the project root.
+
+- `python3 -m venv .venv && .venv/bin/pip install scikit-learn==1.5.2` installed the project dependencies after an initial system Python import found scikit-learn missing.
+- `.venv/bin/pip freeze > requirements.lock` recorded the environment. For a fresh environment use `.venv/bin/pip install -r requirements.lock`. Fresh lockfile installation has not been separately exercised.
+- `.venv/bin/python -m simpilot validate --config examples/demo.json --out artifacts/check` validated the synthetic configuration and saved the manifest and partition IDs.
+- `.venv/bin/python -m simpilot run --config examples/demo.json --mode development --out artifacts/demo-dev` fitted both predictors on 20 of 1,400 pool rows. On the 300 validation rows, mean MAE/RMSE were 4.140381/5.190501 and forest MAE/RMSE were 3.613818/4.437847. The 300 test rows remained sealed. Use a fresh output directory for another run.
+- `.venv/bin/python -m unittest discover -s tests -v` passed six tests. T01–T05 cover invalid input/roles, reproducible identities, partitions, feature exclusions and fitting inputs. A 400-row CSV was run in two fresh CLI processes and all output files matched byte for byte.
+- `.venv/bin/pip check` reported no broken requirements.
+
+## Generic CSV
+
+Copy examples/demo.json, replace dataset with {"source":"csv","path":"data/example.csv"}, and replace columns with your actual features, target, optional id/group, declared_outputs and ignored lists. Set units to the known target units or “unknown”. Every header needs one role. Keep 200–10,000 rows and at least 20 held-out observations per evaluation partition. Run validate first. Results are specific to the declared population, feature availability, split and initial sample.
+
+## Handoff
+
+Read simpilot/data.py, simpilot/engine.py and artifacts/demo-dev/result.json. The latter records the precise validation metrics, forest settings and ordered training IDs. The single checkpoint provides no evidence about active selection or final generalization. M3 onward is pending.
+
+Understanding question: Why must both predictors use exactly the same 20 revealed targets?
+
+Next bounded task: implement M3's per-trajectory hidden-label oracle and verify that it rejects evaluation IDs and isolates label counts before adding acquisition policies.
+
+## M3 partial — per-trajectory label oracle
+
+Each baseline run creates its own LabelOracle from the frozen pool targets. Initial labels now pass through its batch reveal interface. Each accepted request records its round, seed, ordered requested IDs, newly charged IDs and cumulative unique-label count. Repeated requests return their labels. A batch containing a duplicate, evaluation ID or unknown ID fails before any ledger or count change. The CLI saves the ledger in result.json.
+
+### Oracle checks
+
+`.venv/bin/python -m unittest discover -s tests -v` passed all nine tests. T08 exercised validation, test and unknown IDs after a valid prefix, duplicate IDs within a batch, and repeat and mixed requests. T21 exercised two oracle instances initialized from the same pool mapping, including independent charges for the same ID. The six existing foundation and reproduction tests also passed.
+
+### CLI verification
+
+`.venv/bin/python -m simpilot run --config examples/demo.json --mode development --out artifacts/oracle-initial` completed. Python assertions on the saved result verified one reveal event, requested and newly charged IDs equal to the ordered initial IDs, a cumulative charge of 20, and validation metrics identical to the M2 demo. Test evaluation remained sealed.
+
+Read simpilot/oracle.py, tests/test_oracle.py and artifacts/oracle-initial/result.json. The next bounded M3 task is the uniform random acquisition policy. This session ends at the oracle.
+
+## M3 partial — uniform random acquisition
+
+The engine can acquire one uniform random batch for a trajectory. The oracle supplies an immutable snapshot of unrevealed pool IDs. The policy sorts those IDs for deterministic input order and samples without replacement using a local random generator. The engine derives its seed from the base seed, the purpose "random_acquisition" and the round index, then records it and the ordered batch through the oracle.
+
+### Fixed-seed reproduction
+
+Ran `.venv/bin/python -m unittest discover -s tests -v` twice. The first run exposed a test fixture error from reversing a frozenset. After constructing an ordered fixture, all 12 tests passed. Seed 123 produced the same ordered batch of ten with reversed candidate order and an intervening draw using another seed.
+
+### Eligibility and uniqueness
+
+The integration check began with 20 revealed IDs, drew ten more, then drew every remaining candidate. It checked membership against the frozen pool minus prior reveals, uniqueness within each batch, ledger-seed replay, and unique label counts. A further request against the empty pool failed without a ledger update. Duplicate candidates and invalid batch sizes were also rejected.
+
+Read simpilot/policies.py, simpilot/engine.py (acquire_random), and tests/test_random_policy.py. This step covers the engine's single-batch interface. Forest disagreement and budget-loop orchestration remain pending.
+
+## M3 partial — one forest-disagreement batch
+
+The engine projects the trajectory's remaining pool IDs onto feature vectors, calls each fitted tree once for the candidate batch, then reveals the top requested IDs. Ranking uses descending sample variance across trees and ascending stable string ID for ties. The ledger records the selected IDs, their sample standard deviations in the same order, and the fitted forest's seed. Random and initialization events use null scores.
+
+### Ranking and eligibility
+
+Ran `.venv/bin/python -m unittest discover -s tests -v`. All 15 tests passed. In T11 the eligible rows had variances 18, 8, 8 and 0. Both trees saw only the four eligible inputs. The two-row batch contained the variance-18 row followed by the smaller ID at the variance-8 cutoff. Reversing tied candidate insertion order gave the same winner.
+
+### Hidden-label isolation
+
+T06 ran the same frozen split, initial 20 reveals and learner seed with two private label mappings. Every unrevealed pool target changed. The 64-tree forest selected the same seven ordered IDs with identical scores, while the labels actually returned for those seven differed. Additional checks covered an oversized batch and fewer than two trees.
+
+The policy and one-batch entry point are in simpilot/policies.py and simpilot/engine.py. The checks are in tests/test_disagreement.py. The next bounded task is the budget loop, including initialization charges and the partial final batch.
+
+## M3 complete — paired budget loop
+
+The paired development CLI starts both policies with identical ordered initial IDs for each seed. Each trajectory owns its oracle and stops at the fixed total, counting initialization. Each checkpoint refits the forest from scratch in ascending stable row-ID order with a shared round-specific learner seed. The bundle records the fixed split, ordered reveal events, forest settings, validation predictions and errors for both predictors, and durations. Selection timing includes revealing the selected batch.
+
+### Protocol and isolation checks
+
+Ran `.venv/bin/python -m unittest discover -s tests -v`: all 18 passed. T07 mutated test targets on a frozen split and compared all fit inputs, fit seeds, histories and scientific checkpoints. T09 exercised 20 → 23 → 25, initialization-only runs, and invalid budgets. T10 checked actual training rows, shared initialization, validation rows and per-round forest parameters across both policies and two seeds. The earlier oracle, policy and foundation checks passed in the same suite.
+
+### Executed synthetic comparison
+
+Ran `.venv/bin/python -m simpilot run --config examples/paired.json --mode development --out artifacts/m3-paired`. Output inspection with Python assertions found six trajectories and 54 validation checkpoints, with 100 distinct charged IDs per trajectory and prediction IDs matching the validation split. Test results remain sealed.
+
+| Seed | Random forest MAE under random acquisition | Random forest MAE under disagreement |
+| --- | ---: | ---: |
+| 11 | 2.384892 | 2.390912 |
+| 29 | 2.429380 | 2.491542 |
+| 47 | 2.479976 | 2.597127 |
+
+These are measured validation values at 100 labels on one synthetic split. Each policy started at 20 labels and added batches of ten. Full precision, RMSE, mean-predictor results and intermediate checkpoints are in artifacts/m3-paired/trajectories.json. Use a fresh --out directory to repeat.
+
+Read simpilot/engine.py (compare), tests/test_comparison.py, and examples/paired.json. Understanding question: why can the highest-disagreement batch include redundant examples? Next bounded task: M4's same-environment reproduction gate for paired development runs before final reporting.
+
+## M4 complete — report, frozen final evaluation and reproduction
+
+### Validation charts and tables
+
+Ran `.venv/bin/python -m simpilot report --bundle artifacts/m4-reproduction --out artifacts/m4-validation`. The two earlier attempts in artifacts/m4-validation-report and artifacts/m4-validation-curves were incomplete. Fixed the event export's overlapping seed fields and the gnuplot coordinate format before the successful run. Metrics were recalculated from saved predictions; chart means and upper/lower sample-SD coordinates were checked using gnuplot table mode. The successful validation-only report reads the saved development bundle.
+
+### Tests and final execution
+
+- `.venv/bin/python -m unittest discover -s tests -v` passed all 20 tests. The small M4 fixture uses 240 synthetic rows and generation seed 2025, exercises both modes and reproduction, checks frozen histories and rendering, and verifies that a changed specification inherits prior inspection history.
+- `.venv/bin/python -m simpilot run --config examples/paired.json --mode final --reference artifacts/m4-reproduction --out artifacts/m4-final` completed all six trajectories. The development outputs matched the reference before scoring test. The first inspection is recorded in inspection.json and the project audit database.
+- `.venv/bin/python -m simpilot reproduce --bundle artifacts/m4-final --out artifacts/m4-final-reproduced` passed the same-environment comparison. The inspection record contains one prior inspection of this split. This is a repeat of the same evidence.
+- A separate Python file comparison found exact byte matches for acquisitions.jsonl, frozen_histories.json, metrics.csv, predictions.csv and both summary tables. Checked all 18 final artifact sizes and SHA-256 digests. The exported tables contain 432 metric values and 64,800 predictions across both predictors, both splits and 54 checkpoints.
+
+### Actual result at 100 labels
+
+| Split | Random MAE | Disagreement MAE | Random RMSE | Disagreement RMSE |
+| --- | ---: | ---: | ---: | ---: |
+| Validation | 2.431416 | 2.493193 | 3.017617 | 3.140542 |
+| Test | 2.397881 | 2.531823 | 2.983290 | 3.189864 |
+
+Mean paired test MAE difference (random minus disagreement) was -0.133942. Random sampling had lower average error at this budget on the fixed synthetic split. Generalization to other datasets, budgets or real acquisition costs is unverified. Reproduction used the existing pinned environment; a fresh installation and clean source revision were not verified.
+
+Read artifacts/m4-final/report.md, docs/reproduce.md and tests/test_reporting.py. Understanding question: what does the variation across the three seeds tell you when the held-out population is fixed? Next bounded task: M5 persistence around the existing engine after owner review.
+
+## M5 — PostgreSQL persistence and one local runner
+
+Added the Django workbench with dataset/spec/run identities, numbered attempts, metric and artifact records, and a final-inspection record. Database triggers protect frozen records from updates. A queue submission validates the existing CLI configuration. Claim and publication are short PostgreSQL transactions; the same engine performs the scientific work. Setup and the two management commands are documented in docs/workbench.md.
+
+### Executed verification
+
+Used a private PostgreSQL 16 cluster on a project-local Unix socket, Django 5.2.19 and psycopg 3.3.9.
+
+- `.venv/bin/python manage.py migrate` applied both migrations. `manage.py makemigrations --check --dry-run` reported no changes.
+- `.venv/bin/python manage.py test workbench -v 2` passed two PostgreSQL integration tests. Two simultaneous connections raced for one attempt; exactly one claimed it. The published references matched the manifest and file checksums. Scientific outputs matched the same engine configuration executed directly. The second test verified an invalidated token cannot publish.
+- `.venv/bin/python -m unittest discover -s tests -v` passed all 20 engine checks. `.venv/bin/pip check` found no broken requirements.
+- `.venv/bin/python manage.py enqueue_run --config examples/runner-smoke.json --key m5-smoke-v1` queued attempt 3265fe88-9e65-4d97-b85b-1583a18ac344. `manage.py run_next` completed it. A Django shell query confirmed succeeded, development mode, 24 metric points, 15 artifact references and a complete manifest. This demo used synthetic generation seed 5026. The primary M4 test set was not rescored.
+- `docker compose config --quiet` succeeded with a temporary local password. The actual execution and row-lock tests used native PostgreSQL; Compose container startup remains unverified.
+
+Read workbench/models.py, workbench/service.py and workbench/tests.py. Owner question: why can two runs share one frozen specification yet need separate attempts? Next bounded task: M6 dataset inspection and submission views around this queue, followed by cancellation/retry/recovery.
+
+## M6 closed — local web workflow and recovery
+
+The local UI and JSON API now cover CSV import, role selection, frozen specifications, submission, progress, comparison, report and verified ZIP export. Training runs in the separate worker. A retry preserves prior attempts. Failed, interrupted and cancelled attempts expose only recorded checkpoints.
+
+Closeout on 2026-12-01 used the project's private PostgreSQL 16 cluster. After restarting it, pg_isready confirmed the private socket on port 55439 accepted connections. The following commands ran against disposable Django test databases:
+
+- `.venv/bin/python manage.py test workbench.tests.QueueTests -v 2` — both M5 tests passed. Concurrent claimers produced one owner, CLI and runner outputs matched, the manifest matched the stored artifact records and the obsolete token could not publish.
+- `.venv/bin/python manage.py test workbench.test_workflow.WebWorkflow -v 2` — both M6 tests passed. Verified injected publication failure, stale recovery, retry history, partial results, final-mode fixture export, idempotency, cancellation, CSRF, size limits and escaping.
+- `.venv/bin/python manage.py check` — no issues. `.venv/bin/python manage.py makemigrations --check --dry-run` — no migration drift.
+
+Earlier M6 verification passed all 20 engine tests and completed upload through download in Chromium at 1280 and 390 pixels. Those browser runs used the one-shot runner. This closeout reran the PostgreSQL checks; it did not repeat the browser runs or inspect the primary M4 test set. See docs/workbench.md for the server and worker commands.
+
+## M7 started — real-data development example
+
+Added the attributed UCI Concrete Compressive Strength adapter, a byte-pinned generic CSV configuration, and a reproducible preparation recipe in examples/concrete. No changes were needed to ingestion, splitting, the learner or acquisition policies.
+
+Executed the preparation script on the original UCI CSV and ran `.venv/bin/python -m simpilot validate --config examples/concrete/paired.json --out artifacts/m7-concrete-check`, followed by `.venv/bin/python -m simpilot run --config examples/concrete/paired.json --mode development --out artifacts/m7-concrete-dev`. All five predeclared seeds (11, 29, 47, 71, 101) and both policies finished. A separate check read the saved split and grouped CSV and found zero shared mixture IDs between partitions, 90 validation checkpoints and sealed test status.
+
+The pool/validation/test partitions contain 736/163/131 observations from 298/64/65 distinct formulations. At 100 labels random acquisition achieved 7.1873 MPa mean validation MAE and 9.4990 MPa RMSE. Forest disagreement achieved 8.4301 MPa and 11.0175 MPa, respectively. Raw scores, predictions and plots are retained in artifacts/m7-concrete-dev.
+
+M7 remains in progress. Next bounded task: verify the documented demo from a clean environment and wire offline engine and PostgreSQL checks into CI. The portfolio README, architecture overview, screenshots and short demonstration still need release review.
+
+## M7 release handoff — clean execution and CI
+
+Verified on 2026-12-01 under Ubuntu 24.04 / WSL. Copied the project source and example inputs to an empty directory at artifacts/m7-clean/src. Excluded previous bundles, virtual environments, caches and database state. Created fresh Python 3.12.3 environments for the engine and the workbench and installed each lock file with pip --no-cache-dir. Both pip checks passed. The host supplied Python, gnuplot 6.0 and PostgreSQL 16 binaries.
+
+### Clean engine and real-data demo
+
+- Ran `bash scripts/ci-engine.sh` in the engine-only environment. All 20 tests passed, including sealed development runs, final evaluation on a separate fixture and reproduction. The smoke config validated, ran, and reproduced its ordered acquisitions.
+- Ran `python -m simpilot run --config examples/paired.json --mode development --out artifacts/clean-demo` and `python -m simpilot reproduce --bundle artifacts/clean-demo --out artifacts/clean-repeat`. All six trajectories finished. Histories, metrics and prediction tables matched byte for byte.
+- From the clean copy, ran `python examples/concrete/prepare.py` against UCI, then the documented concrete validate and development run commands. The transformed CSV reproduced its pinned hash. All 10 trajectories (five paired seeds) finished. The metrics, predictions and acquisition tables matched the earlier M7 development run byte for byte. The concrete test set remained sealed. At 100 labels, mean validation MAE was 7.1873 MPa under random acquisition and 8.4301 MPa under disagreement.
+
+### PostgreSQL, browser and CI
+
+- Ran `bash scripts/ci-postgres.sh` in the separate workbench environment. It initialized an empty, private PostgreSQL 16 cluster, applied all three migrations, passed Django checks with no migration drift, passed all four database/web tests and shut down the temporary server.
+- Exercised the clean web app on another empty cluster using headless Chromium. Uploaded the freshly prepared concrete CSV, declared eight features and a mixture group, froze the five-seed configuration, submitted development mode, ran the worker, then opened the measured comparison. The web bundle's histories, metrics and predictions exactly matched the clean CLI bundle. Captured both release screenshots under docs/screenshots.
+- Added .github/workflows/tests.yml with independent engine and PostgreSQL jobs. Each invokes the same verified CI script. actionlint 1.7.7 validated the workflow with no diagnostics. Docker Hub returned HTTP 403 while probing postgres:16, so the verified CI job uses a native, isolated PostgreSQL 16 cluster. Tests require no external dataset.
+- This workspace has no configured Git remote. Hosted GitHub Actions status is unverified. Source, commands, lock files and measured results are available locally.
+
+Release entry points are README.md, docs/demo.md and .github/workflows/tests.yml. The portfolio includes an architecture overview, two-minute demo, attributed real dataset, numeric table, screenshots, limitations and clean setup instructions. The test scripts and local release verification complete the M7 implementation.
+
+## M8 closed — verified migration baseline (2026-12-01)
+
+Verified the historical M2 CLI and paired development paths independently. The older M2 run samples and fits in a different order. Two portable synthetic reference fixtures are now exercised by the existing engine CI job. The full Friedman and concrete development repeats matched the historical ordered acquisitions, checkpoint predictions and metrics across 54 and 90 checkpoints respectively. The concrete test set stayed sealed, with zero recorded inspections for its dataset version in the local audit ledger.
+
+The local engine script passed all 20 original tests before the addition and all 22 afterward, including its CLI smoke run and reproduction. The PostgreSQL script passed all four database/web tests on a disposable PostgreSQL 16 cluster. With no Git metadata, the M7 archive digest and a member comparison identify the starting source. The added data were inventoried separately, including format considerations for future adapters.
+
+[Baseline, commands, measurements and source map](v2/m8-baseline.md) · [Dataset inventory and preparation notes](v2/datasets.md). Next milestone: M9, versioned policy variants across the existing engine and consumers.
+
+## M9 closed — versioned policy variants (2026-12-01)
+
+Paired runs can declare an ordered list of policy variants and a reference ID. The CLI, web form/API, worker, frozen recipes, replay, metric rows, plots and reports preserve that identity. The third synthetic fixture is a second random stream. The diversity algorithm belongs to M10. Explicit configurations use protocol 2. Legacy configs retain protocol 1 and its original scientific hash.
+
+### Engine and CLI
+
+- `source .venv/bin/activate && bash scripts/ci-engine.sh` passed 29 tests plus validation, run and reproduction of the legacy smoke example. Coverage includes insertion/reordering, hidden outcomes, invalid variants, partial batches, separate streams, chart coordinates, signed seed-matched differences and three-variant final reconstruction on a temporary synthetic fixture.
+- Ran `python -m simpilot validate --config examples/multi-policy.json --out artifacts/m9/check`, `python -m simpilot run --config examples/multi-policy.json --mode development --out artifacts/m9/development` and `python -m simpilot reproduce --bundle artifacts/m9/development --out artifacts/m9/repeat`. All completed. Byte comparisons of acquisitions.jsonl, predictions.csv and metrics.csv passed.
+- Ran `.venv/bin/python -m simpilot reproduce --bundle artifacts/m3-paired --out artifacts/m9-legacy-friedman` and `.venv/bin/python -m simpilot reproduce --bundle artifacts/m7-concrete-dev --out artifacts/m9-legacy-concrete`. The time-independent scientific trajectories matched across all 54 Friedman and 90 concrete checkpoints. Seven scientific files in each rerun also matched the M8 files byte for byte. The concrete development bundle stayed sealed and the local ledger had zero inspections for its dataset version.
+
+### PostgreSQL and web
+
+- `source .venv/bin/activate && bash scripts/ci-postgres.sh` passed all five database/web tests on fresh PostgreSQL 16. Django checks and the migration drift check passed. The M9 integration checked three variant IDs and 36 metric points through the worker and results view.
+- A headless Chromium smoke check exercised the Django-rendered editor's add/remove controls, serialized order, parameters and reference, and return to legacy defaults. Hosted CI was not run.
+
+[Example, contract and measured demo](v2/m9-policies.md). Next bounded task: M10, implement and test the predeclared disagreement shortlist and within-batch diversity policy before evaluating it on concrete validation.
