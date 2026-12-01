@@ -1,7 +1,4 @@
 # SimPilot
-
-(PROJECT_REPORT_FA.md)
-
 SimPilot compares label acquisition policies for numeric regression at matched budgets. Its two registered algorithms sample uniformly or select the inputs on which the trees of a random forest disagree most. A paired experiment can run an ordered list of versioned variants with independent label histories, shared starting examples, shared learner settings and a named reference policy. [Three-variant demo and policy configuration](docs/v2/m9-policies.md)
 
 ## Run the synthetic demo
