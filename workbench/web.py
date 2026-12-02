@@ -116,13 +116,18 @@ def inspect(request,pk):
 def experiment(request):
     data = payload(request)
     item = get_object_or_404(Upload,pk=data["dataset"])
+    feature_types = {}
     if request.content_type=="application/json":
         columns,budget,seeds = data["columns"],data["budget"],data["paired_seeds"]
     else:
         columns = dict(features=[],declared_outputs=[],ignored=[])
         for i,col in enumerate(item.headers):
             role = data[f"role_{i}"]
-            if role in ("features","declared_outputs","ignored"):
+            if role in ("features", "categorical"):
+                columns["features"].append(col)
+                kind = "categorical" if role == "categorical" else "numeric"
+                feature_types[col] = dict(type=kind, available_at_prediction=True)
+            elif role in ("declared_outputs","ignored"):
                 columns[role].append(col)
             elif role in ("target","id","group") and role not in columns:
                 columns[role]=col
@@ -152,6 +157,12 @@ def experiment(request):
         cfg["policies"] = variants
         if data.get("reference_policy", "").strip():
             cfg["reference_policy"] = data["reference_policy"].strip()
+    if feature_types:
+        missing = data.get("missing_values", "reject")
+        if missing != "reject" or any(f["type"] == "categorical" for f in feature_types.values()):
+            cfg["dataset_contract"] = dict(schema_version=2, features=feature_types, missing_values=missing,
+                                           target_availability="on_reveal",
+                                           deployment_population="new_groups" if columns.get("group") else "new_observations")
     spec = freeze_spec(cfg)
     if api(request):
         return JsonResponse(dict(id=spec.pk,sha256=spec.sha256),status=201)
@@ -162,7 +173,7 @@ def experiment(request):
 def spec_page(request,pk):
     spec = get_object_or_404(ExperimentSpec,pk=pk)
     from simpilot.data import ingest
-    _,_,metadata = ingest(spec.config["dataset"], spec.config["columns"])
+    _,_,metadata = ingest(spec.config["dataset"], spec.config["columns"], spec.config.get("dataset_contract"))
     variants = resolve_policies(spec.config)
     return render(request, "workbench/spec.html", dict(
         spec=spec, metadata=metadata, key=uuid.uuid4(), policies=variants,

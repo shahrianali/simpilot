@@ -7,7 +7,7 @@ from pathlib import Path
 from time import perf_counter
 
 from .data import digest
-from .engine import evaluate, fit
+from .engine import evaluate, fit_checkpoint
 from .policies import resolve_policies
 from .reporting import read, save
 
@@ -53,7 +53,10 @@ def freeze(traces, cfg, parts, out):
             seen.update(ids)
             if len(seen)!=n or point["label_count"]!=n or event["cumulative_count"]!=n:
                 raise ValueError("incomplete checkpoint at freeze")
-            rounds.append(dict(event=event, forest=point["forest"]))
+            step = dict(event=event, forest=point["forest"])
+            if "preprocessing" in point:
+                step["preprocessing"] = point["preprocessing"]
+            rounds.append(step)
         recipe = dict(seed=key[0], policy=key[1], rounds=rounds)
         if "policies" in cfg:
             recipe["policy_variant"] = variants[key[1]]
@@ -97,7 +100,7 @@ def record_inspection(directory, manifest, spec_hash, history_hash, out):
         db.close()
 
 
-def final_evaluation(rows, parts, traces, out, frozen_hash, on_checkpoint=None):
+def final_evaluation(rows, parts, traces, out, frozen_hash, on_checkpoint=None, types=None):
     frozen = read(out/"frozen_histories.json")
     if digest(frozen)!=frozen_hash:
         raise ValueError("frozen history hash mismatch")
@@ -109,10 +112,11 @@ def final_evaluation(rows, parts, traces, out, frozen_hash, on_checkpoint=None):
         for step,point in zip(recipe["rounds"],trace["checkpoints"],strict=True):
             known.update(step["event"]["new_ids"])
             start = perf_counter()
-            mean,forest = fit([rows[i] for i in sorted(known)],step["forest"]["random_state"])
+            mean, forest, state = fit_checkpoint([rows[i] for i in sorted(known)], step["forest"]["random_state"], types)
+            match(step.get("preprocessing"), state)
             if forest.get_params()!=step["forest"]:
                 raise ValueError("reconstruction forest settings differ")
-            point["test"],point["test_predictions"] = evaluate(mean,forest,test)
+            point["test"],point["test_predictions"] = evaluate(mean,forest,test,state)
             point["test_evaluation_seconds"] = perf_counter()-start
             if on_checkpoint:
                 on_checkpoint(recipe["seed"],recipe["policy"],point["round_index"],len(known),"test",point["test"])

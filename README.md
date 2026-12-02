@@ -14,6 +14,16 @@ python3 -m venv .venv
 
 Open `artifacts/clean-demo/report.md` for the two learning curves or `validation_summary.csv` for the values behind them. This demo generates synthetic Friedman data locally. Development mode scores validation at each budget. For explicit final-mode evaluation, the engine first freezes every trajectory, records test inspection, then reconstructs each checkpoint. [Run and reproduction guide](docs/reproduce.md)
 
+## Mixed numeric and categorical regression
+
+Select numeric or categorical feature roles in the upload form, or declare them in dataset contract version 2. Choose whether to reject or impute blank feature cells. Each acquisition checkpoint fits its own encoder on the labels acquired so far. The forest receives median-imputed numeric inputs and one-hot categorical inputs, with separate missing and unknown-category indicators.
+
+For the local Forest Fires download, place the pinned CSV at `datasets/forest+fires/forestfires.csv` and run the [mixed-input example](examples/forestfires-mixed.json) from the project root. It uses month and weekday as categorical inputs and predicts burned area for held-out observations on the same population.
+
+```bash
+.venv/bin/python -m simpilot run --mode development --config examples/forestfires-mixed.json --out artifacts/mixed-demo
+```
+
 ## Real-data result
 
 On I-Cheng Yeh’s UCI Concrete Compressive Strength dataset, uniform acquisition produced the lowest mean validation MAE at 100 labels on the chosen split. The budget includes 20 initial labels. All five predeclared paired seeds completed.

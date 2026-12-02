@@ -11,6 +11,7 @@ from .contracts import validate_dataset_contract
 from .data import digest, ingest
 from .engine import baseline, compare, partition, validate_protocol
 from .policies import resolve_policies, resolve_reference
+from .preprocessing import ENCODER_VERSION, MAX_CATEGORIES
 from .protocol import development_view, final_evaluation, freeze, match, prior_inspections, record_inspection
 from .reporting import checksum, export_report, inventory, read, save
 
@@ -26,6 +27,8 @@ def scientific_spec(cfg, manifest):
                 learner=dict(n_estimators=64, max_depth=10, min_samples_leaf=2, n_jobs=1,
                              bootstrap=True, max_features=1.0, warm_start=False),
                 protocol_version=2 if explicit else 1, primary_metric="mae")
+    if cfg.get("dataset_contract", {}).get("schema_version") == 2:
+        spec["preprocessing"] = dict(version=ENCODER_VERSION, max_categories=MAX_CATEGORIES)
     if explicit:
         spec["reference_policy"] = reference
     return spec
@@ -34,7 +37,10 @@ def scientific_spec(cfg, manifest):
 def execute(command, cfg, out, mode="development", reference=None, *, expected_spec=None,
             on_frozen=None, on_inspection=None, on_checkpoint=None):
     validate_dataset_contract(cfg)
-    rows, groups, manifest = ingest(cfg["dataset"], cfg["columns"])
+    rows, groups, manifest = ingest(cfg["dataset"], cfg["columns"], cfg.get("dataset_contract"))
+    types = None
+    if manifest["parser"]["version"] == 2:
+        types = [manifest["parser"]["feature_types"][name] for name in cfg["columns"]["features"]]
     paired = "budget" in cfg or "paired_seeds" in cfg
     if not paired and ("policies" in cfg or "reference_policy" in cfg):
         raise ValueError("policy variants require a paired experiment")
@@ -77,7 +83,7 @@ def execute(command, cfg, out, mode="development", reference=None, *, expected_s
                 match(read(reference/"experiment_spec.json"), {"sha256": spec_hash, "spec": spec})
             match(read(reference/"split.json"),parts)
         traces = compare(rows, parts, cfg["budget"], cfg["paired_seeds"], on_checkpoint,
-                         policies=spec["policies"] if spec["protocol_version"] == 2 else None)
+                         policies=spec["policies"] if spec["protocol_version"] == 2 else None, types=types)
         history_hash = freeze(traces,cfg,parts,out)
         if reference:
             if (reference/"frozen_histories.json").is_file():
@@ -90,11 +96,11 @@ def execute(command, cfg, out, mode="development", reference=None, *, expected_s
             save(out/"inspection.json", event)
             if on_inspection is not None:
                 on_inspection(event)
-            final_evaluation(rows,parts,traces,out,history_hash,on_checkpoint)
+            final_evaluation(rows,parts,traces,out,history_hash,on_checkpoint,types)
             manifest["test_status"] = "inspected"
         files["trajectories.json"] = traces
     elif command == "run":
-        result, predictions = baseline(rows, parts, cfg["initial"], cfg["base_seed"])
+        result, predictions = baseline(rows, parts, cfg["initial"], cfg["base_seed"], types)
         files.update({"result.json": result, "validation_predictions.json": predictions})
     if not (command == "run" and paired):
         out.mkdir(parents=True, exist_ok=False)

@@ -53,7 +53,7 @@ def freeze_spec(config):
     dataset = cfg["dataset"]
     if dataset["source"] == "csv":
         snapshot_csv(dataset)
-    _, groups, metadata = ingest(dataset,cfg["columns"])
+    _, groups, metadata = ingest(dataset, cfg["columns"], cfg.get("dataset_contract"))
     dataset["expected_sha256"] = metadata["source_sha256"]
     budget = cfg["budget"]
     seeds = cfg["paired_seeds"]

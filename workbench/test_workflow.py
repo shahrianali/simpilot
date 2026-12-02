@@ -151,6 +151,24 @@ class WebWorkflow(TransactionTestCase):
         self.assertContains(html, "Random &lt;alternate&gt; MAE")
         self.assertEqual(EvaluationAudit.objects.count(), 0)
 
+    def test_mixed_features_from_form_to_worker(self):
+        data = "value,material,target\n" + "".join(
+            f"{i if i % 4 else ''},{'grade-' + str(i % 11) if i % 5 else ''},{i % 19}\n"
+            for i in range(240))
+        upload = self.client.post("/api/datasets/", {"file": SimpleUploadedFile("mixed.csv", data.encode())})
+        form = dict(dataset=upload.json()["id"], role_0="features", role_1="categorical", role_2="target",
+                    missing_values="impute", initial=10, batch=3, total=14, paired_seeds="11")
+        response = self.client.post("/experiments/", form)
+        self.assertEqual(response.status_code, 302)
+        self.assertContains(self.client.get(response.url), "material · categorical")
+        spec = ExperimentSpec.objects.get(pk=response.url.strip("/").split("/")[-1])
+        run = self.post(f"/api/experiments/{spec.pk}/runs/", dict(key="mixed", mode="development"))
+        self.assertEqual(run.status_code, 202)
+        run_claimed(claim())
+        results = self.client.get(run.json()["status_url"] + "results/").json()
+        self.assertTrue(results["complete"])
+        self.assertEqual(EvaluationAudit.objects.count(), 0)
+
     def test_api_freezes_supported_dataset_contract_only(self):
         contract = dict(schema_version=1, features={"x": {"type": "numeric", "available_at_prediction": True}},
                         target_availability="on_reveal", missing_values="reject", deployment_population="new_observations")

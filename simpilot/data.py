@@ -31,7 +31,7 @@ def source(cfg):
     return buf.getvalue().encode()
 
 
-def ingest(cfg, roles):
+def ingest(cfg, roles, contract=None):
     raw = source(cfg)
     if len(raw) > 10 * 1024**2:
         raise ValueError("CSV exceeds 10 MiB")
@@ -41,6 +41,10 @@ def ingest(cfg, roles):
     parser = {"encoding": "utf-8", "delimiter": ",", "headers": "strip", "version": 1}
     if any(cfg.get(k, parser[k]) != parser[k] for k in ("encoding", "delimiter")):
         raise ValueError("expected UTF-8 comma-delimited CSV")
+    mixed = contract is not None and contract["schema_version"] == 2
+    if mixed:
+        parser.update(version=2, feature_types={name: spec["type"] for name, spec in contract["features"].items()},
+                      missing_values=contract["missing_values"])
     version = digest([sha, parser])
     reader = csv.reader(io.StringIO(raw.decode(), newline=""), strict=True)
     original = next(reader, [])
@@ -61,16 +65,26 @@ def ingest(cfg, roles):
         rid = record[ident].strip() if ident else f"{version}-{pos}"
         if not rid or rid in rows:
             raise ValueError(f"record {pos}: empty or duplicate ID {rid!r}")
-        numeric = []
+        parsed = []
         for name in [*features, target]:
+            value = record[name].strip()
+            if mixed and name != target:
+                if not value and contract["missing_values"] == "impute":
+                    parsed.append(None)
+                    continue
+                if parser["feature_types"][name] == "categorical":
+                    if not value:
+                        raise ValueError(f"record {pos}, column {name}: missing category")
+                    parsed.append(value)
+                    continue
             try:
-                number = float(record[name])
+                number = float(value)
                 if not math.isfinite(number):
                     raise ValueError
             except ValueError:
                 raise ValueError(f"record {pos}, column {name}: expected finite number") from None
-            numeric.append(number or 0.0)
-        x, y = numeric[:-1], numeric[-1]
+            parsed.append(number or 0.0)
+        x, y = parsed[:-1], parsed[-1]
         fp = digest(x)
         key = record[group].strip() if group else fp
         if not key or fingerprints.setdefault(fp, key) != key:

@@ -8,6 +8,7 @@ from sklearn.ensemble import RandomForestRegressor
 
 from .data import digest
 from .oracle import LabelOracle
+from .preprocessing import encode, fit_preprocessing
 from .policies import ALGORITHMS, resolve_policies, select_disagreement, select_random
 
 
@@ -50,22 +51,35 @@ def fit(revealed, seed):
     return float(np.mean(y)), forest.fit(x, y)
 
 
-def baseline(rows, parts, initial, base_seed):
+def fit_checkpoint(revealed, seed, types):
+    state = None
+    if types is not None:
+        x, y = zip(*revealed)
+        state = fit_preprocessing(x, types)
+        revealed = list(zip(encode(x, state), y))
+    mean, forest = fit(revealed, seed)
+    return mean, forest, state
+
+
+def baseline(rows, parts, initial, base_seed, types=None):
     seeds = {purpose: int(digest([base_seed, purpose, 0])[:8], 16)
              for purpose in ("initial", "learner")}
     ids = random.Random(seeds["initial"]).sample(parts["pool"], initial)
     oracle = LabelOracle({i: rows[i][1] for i in parts["pool"]})
     labels = oracle.reveal(ids, round_index=0, seed=seeds["initial"])
-    mean, forest = fit([(rows[i][0], labels[i]) for i in ids], seeds["learner"])
-    metrics, predictions = evaluate(mean, forest, {i: rows[i] for i in parts["validation"]})
-    return dict(initial_ids=ids, reveal_history=[asdict(event) for event in oracle.history],
-                seeds=seeds, forest=forest.get_params(), validation=metrics), predictions
+    mean, forest, state = fit_checkpoint([(rows[i][0], labels[i]) for i in ids], seeds["learner"], types)
+    metrics, predictions = evaluate(mean, forest, {i: rows[i] for i in parts["validation"]}, state)
+    result = dict(initial_ids=ids, reveal_history=[asdict(event) for event in oracle.history],
+                seeds=seeds, forest=forest.get_params(), validation=metrics)
+    if state is not None:
+        result["preprocessing"] = state
+    return result, predictions
 
 
-def evaluate(mean, forest, validation):
+def evaluate(mean, forest, validation, state=None):
     val = list(validation)
     x, actual = zip(*validation.values())
-    predictions = {"mean": np.full(len(val), mean), "forest": forest.predict(x)}
+    predictions = {"mean": np.full(len(val), mean), "forest": forest.predict(encode(x, state))}
     metrics = {}
     for model, pred in predictions.items():
         err = pred - actual
@@ -88,7 +102,7 @@ def validate_protocol(budget, seeds, pool_size):
         raise ValueError("paired_seeds must be a nonempty list of unique integers")
 
 
-def compare(rows, parts, budget, seeds, on_checkpoint=None, *, policies=None):
+def compare(rows, parts, budget, seeds, on_checkpoint=None, *, policies=None, types=None):
     """Run paired development trajectories on one fixed split."""
     variants = resolve_policies({} if policies is None else {"policies": policies})
     pool = sorted(parts["pool"])
@@ -103,7 +117,13 @@ def compare(rows, parts, budget, seeds, on_checkpoint=None, *, policies=None):
         for variant in variants:
             policy = variant["id"]
             algorithm = ALGORITHMS[variant["strategy"], variant["version"]]
-            geometry = algorithm.prepare([features[i] for i in initial]) if algorithm.prepare else None
+            geometry = None
+            if algorithm.prepare:
+                inputs = [features[i] for i in initial]
+                initial_state = fit_preprocessing(inputs, types) if types is not None else None
+                geometry = algorithm.prepare(encode(inputs, initial_state))
+                if initial_state is not None:
+                    geometry["preprocessing"] = initial_state
             selection_details = []
             oracle = LabelOracle(targets)
             known = oracle.reveal(initial, round_index=0, seed=initial_seed)
@@ -113,14 +133,16 @@ def compare(rows, parts, budget, seeds, on_checkpoint=None, *, policies=None):
             while True:
                 learner_seed = int(digest([seed, "learner", round_index])[:8], 16)
                 start = perf_counter()
-                mean, forest = fit([(features[i], known[i]) for i in sorted(known)], learner_seed)
+                mean, forest, state = fit_checkpoint([(features[i], known[i]) for i in sorted(known)], learner_seed, types)
                 fitted = perf_counter()
-                metrics, predictions = evaluate(mean, forest, validation)
+                metrics, predictions = evaluate(mean, forest, validation, state)
                 checkpoints.append(dict(round_index=round_index, label_count=oracle.label_count,
                                         forest=forest.get_params(), validation=metrics,
                                         predictions=predictions, fit_seconds=fitted-start,
                                         evaluation_seconds=perf_counter()-fitted,
                                         selection_seconds=selection_seconds))
+                if state is not None:
+                    checkpoints[-1]["preprocessing"] = state
                 if on_checkpoint:
                     on_checkpoint(seed,policy,round_index,oracle.label_count,"validation",metrics)
                 left = budget["total"] - oracle.label_count
@@ -131,7 +153,7 @@ def compare(rows, parts, budget, seeds, on_checkpoint=None, *, policies=None):
                 start = perf_counter()
                 candidates = {rid: features[rid] for rid in oracle.remaining_ids}
                 selected, query_seed, scores, detail = algorithm.select(
-                    variant, candidates, forest, size, seed, round_index, geometry)
+                    variant, candidates, forest, size, seed, round_index, geometry, state)
                 selection_details.append(detail)
                 labels = oracle.reveal(selected, round_index=round_index, seed=query_seed, scores=scores)
                 selection_seconds = perf_counter() - start

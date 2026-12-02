@@ -221,3 +221,11 @@ CLI configs and JSON API submissions can now declare a versioned numeric regress
 - Temporary synthetic CLI runs exercised `validate`, `run --mode development` and `reproduce`. Three invalid CLI validations produced no output bundle. The valid replay reproduced four files byte-for-byte: scientific specification, frozen history, metrics and predictions.
 
 Next bounded increment: train-fitted categorical encoding and an explicit missing-value policy for mixed regression, with held-out-category and acquisition-geometry checks.
+
+## M11 second increment verified (2026-12-02)
+
+Implemented mixed-feature regression in CLI, form, API, worker, selection and replay. The Forest Fires development example uses the previously downloaded CSV and a temporary output directory. With seed 11 and 14 labels the run finished on 361 pool, 78 validation and 78 sealed test rows. It is an executable example on one split. No raw download or workbook was added to the release.
+
+- `bash scripts/ci-engine.sh` passed 37 tests plus CLI smoke reproduction. A grouped synthetic CSV exercises empty numeric and categorical features and a category present only in evaluation. At every checkpoint the test independently verifies medians and vocabulary against acquired rows. Synthetic final reconstruction and replay matched specifications, histories, predictions and metrics byte for byte.
+- `bash scripts/ci-postgres.sh` passed all 8 tests on a disposable PostgreSQL 16 cluster, including mixed column roles through the upload form, frozen-spec review, worker and results endpoint. Django checks and the migration drift check passed.
+- `python -m simpilot run --config examples/forestfires-mixed.json --mode development --out <temporary>/dev` completed. A read-only check of the concrete M10 manifest and local inspection ledger confirmed sealed status and zero inspections.

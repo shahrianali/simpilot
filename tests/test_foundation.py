@@ -57,7 +57,7 @@ class Foundation(unittest.TestCase):
     def test_incompatible_contract_fails_before_ingest(self):
         base = dict(schema_version=1, features={"x": {"type": "numeric", "available_at_prediction": True}},
                     target_availability="on_reveal", missing_values="reject", deployment_population="new_groups")
-        cases = [None, base | {"schema_version": True}, base | {"schema_version": 2},
+        cases = [None, base | {"schema_version": True}, base | {"schema_version": 3},
                  base | {"time_column": "when"}, base | {"features": {}}, base | {"missing_values": "impute"},
                  base | {"target_availability": "visible"}, base | {"deployment_population": "future"},
                  base | {"deployment_population": "new_observations"},

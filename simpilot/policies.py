@@ -7,6 +7,7 @@ from typing import Callable
 import numpy as np
 
 from .data import digest
+from .preprocessing import encode
 
 
 def uniform_random_batch(remaining_ids, batch_size, seed):
@@ -19,7 +20,7 @@ def uniform_random_batch(remaining_ids, batch_size, seed):
     return random.Random(seed).sample(candidates, batch_size)
 
 
-def forest_disagreement_batch(candidates, forest, batch_size):
+def forest_disagreement_batch(candidates, forest, batch_size, state=None):
     """Rank by sample variance; return selected IDs and sample standard deviations."""
     ids = sorted(candidates)
     if type(batch_size) is not int or not 1 <= batch_size <= len(ids):
@@ -27,7 +28,7 @@ def forest_disagreement_batch(candidates, forest, batch_size):
     trees = getattr(forest, "estimators_", ())
     if len(trees) < 2:
         raise ValueError("disagreement requires a fitted forest with at least two trees")
-    inputs = np.asarray([candidates[rid] for rid in ids])
+    inputs = np.asarray(encode([candidates[rid] for rid in ids], state))
     predictions = np.stack([tree.predict(inputs) for tree in trees])
     variance = predictions.var(axis=0, ddof=1)
     if not np.isfinite(variance).all():
@@ -44,7 +45,7 @@ class Algorithm:
     prepare: Callable | None = None
 
 
-def select_random(variant, candidates, forest, batch_size, base_seed, round_index, geometry=None):
+def select_random(variant, candidates, forest, batch_size, base_seed, round_index, geometry=None, state=None):
     # The historical random trajectory's RNG key is part of protocol v1.
     key = [base_seed, "random_acquisition", round_index]
     offset = variant["parameters"].get("seed_offset", 0)
@@ -54,8 +55,8 @@ def select_random(variant, candidates, forest, batch_size, base_seed, round_inde
     return uniform_random_batch(candidates, batch_size, seed), seed, None, None
 
 
-def select_disagreement(variant, candidates, forest, batch_size, base_seed, round_index, geometry=None):
-    scores = forest_disagreement_batch(candidates, forest, batch_size)
+def select_disagreement(variant, candidates, forest, batch_size, base_seed, round_index, geometry=None, state=None):
+    scores = forest_disagreement_batch(candidates, forest, batch_size, state)
     return list(scores), forest.random_state, list(scores.values()), None
 
 
@@ -69,16 +70,17 @@ def initial_geometry(inputs):
 
 
 def standardize(inputs, geometry):
+    inputs = encode(inputs, geometry.get("preprocessing"))
     scale = np.asarray(geometry["sd"])
     active = scale > 0
     return (np.asarray(inputs)[:, active] - np.asarray(geometry["mean"])[active]) / scale[active]
 
 
-def select_diverse(variant, candidates, forest, batch_size, base_seed, round_index, geometry):
+def select_diverse(variant, candidates, forest, batch_size, base_seed, round_index, geometry, state=None):
     multiplier = variant["parameters"]["shortlist_multiplier"]
     limit = min(multiplier * batch_size, len(candidates))
     # Dict iteration preserves the original sample-variance / stable-ID comparator.
-    scores = forest_disagreement_batch(candidates, forest, limit)
+    scores = forest_disagreement_batch(candidates, forest, limit, state)
     shortlist = list(scores)
     scaled = standardize([candidates[r] for r in shortlist], geometry)
     fallback = "zero_variance" if scaled.shape[1] == 0 else None

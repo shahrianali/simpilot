@@ -1,0 +1,94 @@
+{
+  "task_type": "regression",
+  "dataset": {
+    "source": "csv",
+    "path": "datasets/forest+fires/forestfires.csv",
+    "expected_sha256": "0d6586a1fa52f55bef48578aef14eb97273f1e9330e1a53423df497a77065253",
+    "provenance": "Forest Fires, P. Cortez and A. Morais (2007), UCI dataset 162."
+  },
+  "columns": {
+    "features": [
+      "X",
+      "Y",
+      "month",
+      "day",
+      "FFMC",
+      "DMC",
+      "DC",
+      "ISI",
+      "temp",
+      "RH",
+      "wind",
+      "rain"
+    ],
+    "target": "area",
+    "declared_outputs": [],
+    "ignored": []
+  },
+  "budget": {
+    "initial": 10,
+    "batch": 3,
+    "total": 14
+  },
+  "split_seed": 4101,
+  "paired_seeds": [
+    11
+  ],
+  "units": "hectares",
+  "dataset_contract": {
+    "schema_version": 2,
+    "features": {
+      "X": {
+        "type": "numeric",
+        "available_at_prediction": true
+      },
+      "Y": {
+        "type": "numeric",
+        "available_at_prediction": true
+      },
+      "month": {
+        "type": "categorical",
+        "available_at_prediction": true
+      },
+      "day": {
+        "type": "categorical",
+        "available_at_prediction": true
+      },
+      "FFMC": {
+        "type": "numeric",
+        "available_at_prediction": true
+      },
+      "DMC": {
+        "type": "numeric",
+        "available_at_prediction": true
+      },
+      "DC": {
+        "type": "numeric",
+        "available_at_prediction": true
+      },
+      "ISI": {
+        "type": "numeric",
+        "available_at_prediction": true
+      },
+      "temp": {
+        "type": "numeric",
+        "available_at_prediction": true
+      },
+      "RH": {
+        "type": "numeric",
+        "available_at_prediction": true
+      },
+      "wind": {
+        "type": "numeric",
+        "available_at_prediction": true
+      },
+      "rain": {
+        "type": "numeric",
+        "available_at_prediction": true
+      }
+    },
+    "missing_values": "impute",
+    "target_availability": "on_reveal",
+    "deployment_population": "new_observations"
+  }
+}
