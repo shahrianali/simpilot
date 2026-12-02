@@ -1,7 +1,4 @@
 # SimPilot
-
-[گزارش نهایی فارسی و راهنمای توسعه](PROJECT_REPORT_FA.md)
-
 SimPilot compares label acquisition policies for numeric regression at matched budgets. Its three registered algorithms sample uniformly, rank candidates by tree disagreement, or select a diverse batch from a high-disagreement shortlist. A paired experiment can run an ordered list of versioned variants with independent label histories, shared starting examples, shared learner settings and a named reference policy. [Three-variant demo and policy configuration](docs/v2/m9-policies.md)
 
 ## Run the synthetic demo
@@ -53,7 +50,3 @@ bash scripts/ci-postgres.sh
 The PostgreSQL script needs a non-root OS user and the Ubuntu PostgreSQL 16 server and client binaries. It creates, tests and stops its own cluster in a private temporary directory. [CI workflow](.github/workflows/tests.yml) · [Verification record](docs/progress.md) · [Two-minute demonstration](docs/demo.md)
 
 The local single-owner workbench, three acquisition policies, synthetic and concrete examples, recovery and verified exports are implemented. External simulator integration, additional task types and hosted multi-user operation are future work.
-
-## SimPilot 2.0
-
-[M8 — مرجع مهاجرت و شواهد بازاجرای نسخهٔ قبلی](docs/v2/m8-baseline.md) · [فهرست دیتاست‌های نسخهٔ ۲ و وضعیت آماده‌سازی](docs/v2/datasets.md)
