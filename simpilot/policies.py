@@ -41,26 +41,71 @@ class Algorithm:
     select: Callable
     parameters: tuple[str, ...]
     requires_tree_predictions: bool
+    prepare: Callable | None = None
 
 
-def select_random(variant, candidates, forest, batch_size, base_seed, round_index):
+def select_random(variant, candidates, forest, batch_size, base_seed, round_index, geometry=None):
     # The historical random trajectory's RNG key is part of protocol v1.
     key = [base_seed, "random_acquisition", round_index]
     offset = variant["parameters"].get("seed_offset", 0)
     if variant["id"] != "random" or offset:
         key += [variant["id"], variant["version"], offset]
     seed = int(digest(key)[:8], 16)
-    return uniform_random_batch(candidates, batch_size, seed), seed, None
+    return uniform_random_batch(candidates, batch_size, seed), seed, None, None
 
 
-def select_disagreement(variant, candidates, forest, batch_size, base_seed, round_index):
+def select_disagreement(variant, candidates, forest, batch_size, base_seed, round_index, geometry=None):
     scores = forest_disagreement_batch(candidates, forest, batch_size)
-    return list(scores), forest.random_state, list(scores.values())
+    return list(scores), forest.random_state, list(scores.values()), None
+
+
+def initial_geometry(inputs):
+    values = np.asarray(inputs, dtype=float)
+    scale = values.std(axis=0, ddof=0)
+    # Exact constant columns can acquire tiny numerical SDs after centering.
+    scale[np.all(values == values[0], axis=0)] = 0.0
+    return dict(version="initial-standardization-v1", mean=values.mean(axis=0).tolist(),
+                sd=scale.tolist(), ddof=0)
+
+
+def standardize(inputs, geometry):
+    scale = np.asarray(geometry["sd"])
+    active = scale > 0
+    return (np.asarray(inputs)[:, active] - np.asarray(geometry["mean"])[active]) / scale[active]
+
+
+def select_diverse(variant, candidates, forest, batch_size, base_seed, round_index, geometry):
+    multiplier = variant["parameters"]["shortlist_multiplier"]
+    limit = min(multiplier * batch_size, len(candidates))
+    # Dict iteration preserves the original sample-variance / stable-ID comparator.
+    scores = forest_disagreement_batch(candidates, forest, limit)
+    shortlist = list(scores)
+    scaled = standardize([candidates[r] for r in shortlist], geometry)
+    fallback = "zero_variance" if scaled.shape[1] == 0 else None
+    nearest = np.full(limit, np.inf)
+    available = np.ones(limit, dtype=bool)
+    ids, steps = [], []
+    for step in range(batch_size):
+        if step == 0 or multiplier == 1 or fallback:
+            index = step
+        else:
+            # First maximum in shortlist order wins equal-distance ties.
+            index = int(np.argmax(np.where(available, nearest, -np.inf)))
+        rid = shortlist[index]
+        ids.append(rid)
+        steps.append(dict(step=step + 1, row_id=rid, uncertainty_sd=scores[rid],
+                          diversity_distance=float(nearest[index]) if step else None))
+        available[index] = False
+        nearest = np.minimum(nearest, np.linalg.norm(scaled - scaled[index], axis=1))
+    detail = dict(shortlist=shortlist, geometry_version=geometry["version"], fallback=fallback,
+                  selection_steps=steps)
+    return ids, forest.random_state, [scores[r] for r in ids], detail
 
 
 # Adapters get eligible features and the fitted learner. Only the engine owns
 # the oracle and can charge the returned batch.
 ALGORITHMS = {
+    ("disagreement_diversity", 1): Algorithm(select_diverse, ("shortlist_multiplier",), True, initial_geometry),
     ("random", 1): Algorithm(select_random, ("seed_offset",), False),
     ("forest_disagreement", 1): Algorithm(select_disagreement, (), True),
 }
@@ -95,6 +140,11 @@ def resolve_policies(cfg):
         if "seed_offset" in parameters and (type(parameters["seed_offset"]) is not int
                                              or parameters["seed_offset"] < 0):
             raise ValueError("seed_offset must be a nonnegative integer")
+        if strategy == "disagreement_diversity":
+            multiplier = parameters.get("shortlist_multiplier", 5)
+            if type(multiplier) is not int or multiplier < 1:
+                raise ValueError("shortlist_multiplier must be a positive integer")
+            parameters = {"shortlist_multiplier": multiplier}
         label = item.get("label", variant_id)
         if not isinstance(label, str) or not label.strip() or len(label) > 80 or not label.isprintable():
             raise ValueError("policy label must be 1 to 80 printable characters")

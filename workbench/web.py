@@ -136,7 +136,7 @@ def experiment(request):
                expected_sha256=item.sha256,provenance=item.provenance),columns=columns,budget=budget,
                paired_seeds=seeds,split_seed=int(data.get("split_seed",4101)),units=data.get("units") or "unknown")
     if request.content_type == "application/json":
-        for key in ("policies", "reference_policy"):
+        for key in ("policies", "reference_policy", "task_type", "dataset_contract"):
             if key in data:
                 cfg[key] = data[key]
     elif data.get("custom_policies"):

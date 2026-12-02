@@ -1,0 +1,62 @@
+{
+  "task_type": "regression",
+  "dataset": {
+    "source": "synthetic_friedman1",
+    "generation_seed": 2026,
+    "n_samples": 2000,
+    "n_features": 10,
+    "noise": 1
+  },
+  "columns": {
+    "features": [
+      "x1",
+      "x2",
+      "x3",
+      "x4",
+      "x5",
+      "x6",
+      "x7",
+      "x8",
+      "x9",
+      "x10"
+    ],
+    "target": "target",
+    "declared_outputs": [],
+    "ignored": []
+  },
+  "budget": {
+    "initial": 20,
+    "batch": 10,
+    "total": 100
+  },
+  "split_seed": 4101,
+  "paired_seeds": [
+    11,
+    29,
+    47
+  ],
+  "units": "synthetic response units",
+  "policies": [
+    {
+      "id": "random",
+      "strategy": "random",
+      "version": 1,
+      "parameters": {}
+    },
+    {
+      "id": "forest_disagreement",
+      "strategy": "forest_disagreement",
+      "version": 1,
+      "parameters": {}
+    },
+    {
+      "id": "disagreement_diversity",
+      "strategy": "disagreement_diversity",
+      "version": 1,
+      "parameters": {
+        "shortlist_multiplier": 5
+      }
+    }
+  ],
+  "reference_policy": "random"
+}

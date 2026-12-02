@@ -150,3 +150,49 @@ class WebWorkflow(TransactionTestCase):
             self.assertContains(html, f"{metric:.4f}")
         self.assertContains(html, "Random &lt;alternate&gt; MAE")
         self.assertEqual(EvaluationAudit.objects.count(), 0)
+
+    def test_api_freezes_supported_dataset_contract_only(self):
+        contract = dict(schema_version=1, features={"x": {"type": "numeric", "available_at_prediction": True}},
+                        target_availability="on_reveal", missing_values="reject", deployment_population="new_observations")
+        cfg = dict(dataset=self.dataset, columns=dict(features=["x"], target="target", ignored=["note"]),
+                   budget=dict(initial=10, batch=3, total=14), paired_seeds=[11])
+        before = ExperimentSpec.objects.count()
+        for overrides in [{"task_type": "binary_classification"},
+                          {"dataset_contract": contract | {"deployment_population": "new_groups"}}]:
+            self.assertEqual(self.post("/api/experiments/", cfg | overrides).status_code, 400)
+        self.assertEqual(ExperimentSpec.objects.count(), before)
+        self.assertFalse(RunAttempt.objects.exists())
+        legacy = self.post("/api/experiments/", cfg).json()
+        response = self.post("/api/experiments/", cfg | {"dataset_contract": contract})
+        self.assertEqual(response.status_code, 201)
+        spec = ExperimentSpec.objects.get(pk=response.json()["id"])
+        self.assertNotEqual(spec.sha256, legacy["sha256"])
+        self.assertEqual(spec.scientific_spec["config"]["dataset_contract"], contract)
+        run = self.post(f"/api/experiments/{spec.pk}/runs/", dict(key="contract", mode="development"))
+        self.assertEqual(run.status_code, 202)
+        attempt = claim()
+        run_claimed(attempt)
+        manifest = json.loads((self.store / "attempts" / str(attempt.pk) / "manifest.json").read_text())
+        self.assertEqual(manifest["config"]["dataset_contract"], contract)
+        self.assertEqual(manifest["spec_sha256"], spec.sha256)
+        self.assertEqual(manifest["test_status"], "sealed")
+
+    def test_worker_publishes_all_three_m10_policies(self):
+        policies = [dict(id=name, strategy=name, version=1, parameters={})
+                    for name in ("random", "forest_disagreement", "disagreement_diversity")]
+        cfg = dict(dataset=self.dataset, columns=dict(features=["x"], target="target", ignored=["note"]),
+                   budget=dict(initial=10, batch=3, total=14), paired_seeds=[11], policies=policies)
+        response = self.post("/api/experiments/", cfg)
+        self.assertEqual(response.status_code, 201)
+        run = self.post("/api/experiments/" + response.json()["id"] + "/runs/",
+                        dict(key="m10", mode="development")).json()
+        attempt = claim()
+        run_claimed(attempt)
+        results = self.client.get(run["status_url"] + "results/").json()
+        self.assertTrue(results["complete"])
+        self.assertEqual({r["policy"] for r in results["metrics"]}, {p["id"] for p in policies})
+        bundle = self.store / "attempts" / str(attempt.pk)
+        hybrid = json.loads((bundle / "frozen_histories.json").read_text())[-1]
+        self.assertEqual(hybrid["geometry"]["version"], "initial-standardization-v1")
+        self.assertEqual(len(hybrid["rounds"][1]["event"]["selection"]["shortlist"]), 15)
+        self.assertEqual(EvaluationAudit.objects.count(), 0)

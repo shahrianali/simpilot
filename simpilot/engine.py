@@ -31,7 +31,7 @@ def partition(groups, seed, initial):
 def acquire_random(oracle, batch_size, *, base_seed, round_index):
     """Run one random acquisition and record its sampling seed in the ledger."""
     variant = {"id": "random", "version": 1, "parameters": {}}
-    ids, seed, scores = select_random(variant, oracle.remaining_ids, None, batch_size,
+    ids, seed, scores, _ = select_random(variant, oracle.remaining_ids, None, batch_size,
                                       base_seed, round_index)
     return oracle.reveal(ids, round_index=round_index, seed=seed, scores=scores)
 
@@ -39,7 +39,7 @@ def acquire_random(oracle, batch_size, *, base_seed, round_index):
 def acquire_disagreement(oracle, pool_features, forest, batch_size, *, round_index):
     """Score only this trajectory's remaining inputs, then reveal one ranked batch."""
     candidates = {rid: pool_features[rid] for rid in oracle.remaining_ids}
-    ids, seed, scores = select_disagreement(None, candidates, forest, batch_size, None, round_index)
+    ids, seed, scores, _ = select_disagreement(None, candidates, forest, batch_size, None, round_index)
     return oracle.reveal(ids, round_index=round_index, seed=seed, scores=scores)
 
 
@@ -102,7 +102,9 @@ def compare(rows, parts, budget, seeds, on_checkpoint=None, *, policies=None):
         initial = random.Random(initial_seed).sample(pool, budget["initial"])
         for variant in variants:
             policy = variant["id"]
-            select = ALGORITHMS[variant["strategy"], variant["version"]].select
+            algorithm = ALGORITHMS[variant["strategy"], variant["version"]]
+            geometry = algorithm.prepare([features[i] for i in initial]) if algorithm.prepare else None
+            selection_details = []
             oracle = LabelOracle(targets)
             known = oracle.reveal(initial, round_index=0, seed=initial_seed)
             checkpoints = []
@@ -128,12 +130,19 @@ def compare(rows, parts, budget, seeds, on_checkpoint=None, *, policies=None):
                 size = min(budget["batch"], left)
                 start = perf_counter()
                 candidates = {rid: features[rid] for rid in oracle.remaining_ids}
-                selected, query_seed, scores = select(variant, candidates, forest, size, seed, round_index)
+                selected, query_seed, scores, detail = algorithm.select(
+                    variant, candidates, forest, size, seed, round_index, geometry)
+                selection_details.append(detail)
                 labels = oracle.reveal(selected, round_index=round_index, seed=query_seed, scores=scores)
                 selection_seconds = perf_counter() - start
                 if len(labels) != size or known.keys() & labels.keys():
                     raise RuntimeError("acquisition failed to supply the requested number of new labels")
                 known.update(labels)
-            traces.append(dict(policy=policy, paired_seed=seed, checkpoints=checkpoints,
-                               history=[asdict(event) for event in oracle.history]))
+            history = [asdict(event) for event in oracle.history]
+            trace = dict(policy=policy, paired_seed=seed, checkpoints=checkpoints, history=history)
+            if geometry is not None:
+                trace["geometry"] = geometry
+                for event, detail in zip(history[1:], selection_details, strict=True):
+                    event["selection"] = detail
+            traces.append(trace)
     return traces

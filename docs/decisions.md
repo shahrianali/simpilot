@@ -47,3 +47,27 @@ Keep separate historical references for the initial-only M2 CLI and the later pa
 ## M9 — policy identity and legacy compatibility
 
 Implicit paired configs retain protocol 1 and its scientific hash. Explicit lists use protocol 2. A variant ID identifies one strategy, implementation version and parameter mapping within a specification. IDs are unique per spec, and the worker's existing per-attempt metric key includes this ID. RNG streams are independent of list order. The legacy random ID at offset zero keeps its historical seed derivation. An alternate random stream exercises multi-policy support while keeping the diversity hypothesis for M10. The reference ID determines the sign of paired contrasts and is independent of list order. [Config and example](v2/m9-policies.md)
+
+## M10 — predeclared development comparison
+
+Compare random, legacy disagreement and disagreement_diversity v1, with shortlist multiplier 5. Preserve the historical input hash, grouped split, forest, starts, seeds and 20/10/100 budget. Fit Euclidean geometry on the common initial inputs once per trajectory using population SD, dropping constant coordinates. Predeclared primary endpoint is concrete validation forest MAE at 100 labels. Report random minus hybrid and disagreement minus hybrid, all five paired seed outcomes, full curves, RMSE, trapezoidal mean MAE over labels 20–100, query time and within-batch distances. Use the same frozen geometry for descriptive batch comparisons across all policies. The real test set stays sealed.
+
+## M11 first increment — explicit numeric regression contract
+
+Use an optional `dataset_contract` in the existing CLI configuration or JSON experiment submission. The task, target, units, row ID, group and feature order still come from the existing fields. The following fragment declares the contract for a feature named `x` when a group column is assigned:
+
+```json
+{
+  "dataset_contract": {
+    "schema_version": 1,
+    "features": {"x": {"type": "numeric", "available_at_prediction": true}},
+    "missing_values": "reject",
+    "target_availability": "on_reveal",
+    "deployment_population": "new_groups"
+  }
+}
+```
+
+Declare every selected input. Availability is a declaration by the experiment author. A measurement obtained after prediction belongs among the excluded columns. Use `new_groups` when a group column is assigned and `new_observations` otherwise. Without an explicit group, the existing splitter keeps exact duplicate inputs together. The numeric learner requires finite features and target values; missing-value imputation, categorical encodings, classification and forward-time splits need their own implementations.
+
+The CLI and queue share the validator in `simpilot/contracts.py`. The frozen experiment configuration and its hash include the explicit contract. The source-byte identity and row split follow their existing rules. Historical configurations omit the contract and keep their original interpretation and scientific hashes. The local web form continues to create legacy configs; explicit declarations enter through CLI and JSON API.

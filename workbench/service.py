@@ -14,6 +14,7 @@ from datetime import timedelta
 from django.utils import timezone
 
 from simpilot.__main__ import execute, scientific_spec
+from simpilot.contracts import validate_dataset_contract
 from simpilot.data import digest, ingest, source
 from simpilot.engine import partition, validate_protocol
 from simpilot.protocol import prior_inspections
@@ -48,8 +49,7 @@ class Cancelled(Exception):
 
 def freeze_spec(config):
     cfg = copy.deepcopy(config)
-    if cfg["task_type"] != "regression":
-        raise ValueError("expected paired regression")
+    validate_dataset_contract(cfg)
     dataset = cfg["dataset"]
     if dataset["source"] == "csv":
         snapshot_csv(dataset)

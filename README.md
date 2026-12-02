@@ -2,7 +2,7 @@
 
 [گزارش نهایی فارسی و راهنمای توسعه](PROJECT_REPORT_FA.md)
 
-SimPilot compares label acquisition policies for numeric regression at matched budgets. Its two registered algorithms sample uniformly or select the inputs on which the trees of a random forest disagree most. A paired experiment can run an ordered list of versioned variants with independent label histories, shared starting examples, shared learner settings and a named reference policy. [Three-variant demo and policy configuration](docs/v2/m9-policies.md)
+SimPilot compares label acquisition policies for numeric regression at matched budgets. Its three registered algorithms sample uniformly, rank candidates by tree disagreement, or select a diverse batch from a high-disagreement shortlist. A paired experiment can run an ordered list of versioned variants with independent label histories, shared starting examples, shared learner settings and a named reference policy. [Three-variant demo and policy configuration](docs/v2/m9-policies.md)
 
 ## Run the synthetic demo
 
@@ -19,12 +19,15 @@ Open `artifacts/clean-demo/report.md` for the two learning curves or `validation
 
 ## Real-data result
 
-On I-Cheng Yeh’s UCI Concrete Compressive Strength dataset, uniform acquisition produced lower mean validation error at 100 labels on the chosen split. The budget includes 20 initial labels. All five predeclared paired seeds completed.
+On I-Cheng Yeh’s UCI Concrete Compressive Strength dataset, uniform acquisition produced the lowest mean validation MAE at 100 labels on the chosen split. The budget includes 20 initial labels. All five predeclared paired seeds completed.
 
 | Acquisition policy | MAE (MPa) | RMSE (MPa) |
 | --- | ---: | ---: |
 | Uniform random | 7.1873 | 9.4990 |
 | Forest disagreement | 8.4301 | 11.0175 |
+| Disagreement with within-batch diversity | 7.5812 | 9.4301 |
+
+[M10 experiment, paired effects and measured curves](docs/v2/m10-concrete.md)
 
 The 1,030 observations span 427 exact mixture formulations. Measurements of one formulation stay in the same partition across ages. Results describe one grouped validation split; the five seeds vary the sampling and fitting randomness. Label acquisition is simulated from already measured outcomes. [Dataset attribution, conversion and example config](examples/concrete/README.md) · [Measured curve data](docs/concrete-validation.csv)
 
@@ -49,7 +52,7 @@ bash scripts/ci-postgres.sh
 
 The PostgreSQL script needs a non-root OS user and the Ubuntu PostgreSQL 16 server and client binaries. It creates, tests and stops its own cluster in a private temporary directory. [CI workflow](.github/workflows/tests.yml) · [Verification record](docs/progress.md) · [Two-minute demonstration](docs/demo.md)
 
-The local single-owner workbench, both acquisition policies, synthetic and concrete examples, recovery and verified exports are implemented. External simulator integration, additional task types and hosted multi-user operation are future work.
+The local single-owner workbench, three acquisition policies, synthetic and concrete examples, recovery and verified exports are implemented. External simulator integration, additional task types and hosted multi-user operation are future work.
 
 ## SimPilot 2.0
 

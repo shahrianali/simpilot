@@ -47,7 +47,8 @@ class PolicyVariantTests(unittest.TestCase):
         self.assertNotEqual(initial["history"][1]["seed"], changed["history"][1]["seed"])
 
     def test_unrevealed_pool_labels_do_not_change_any_variant(self):
-        variants = [*self.pair, self.third]
+        variants = [*self.pair, self.third, dict(id="hybrid", strategy="disagreement_diversity",
+                                                 version=1, parameters={})]
         reference = self.run_variants(variants)
         bought = {rid for trace in reference.values() for event in trace["history"]
                   for rid in event["new_ids"]}

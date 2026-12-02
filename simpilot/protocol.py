@@ -57,6 +57,8 @@ def freeze(traces, cfg, parts, out):
         recipe = dict(seed=key[0], policy=key[1], rounds=rounds)
         if "policies" in cfg:
             recipe["policy_variant"] = variants[key[1]]
+        if "geometry" in trace:
+            recipe["geometry"] = trace["geometry"]
         frozen.append(recipe)
     if expected:
         raise ValueError("missing trajectories at freeze")

@@ -7,6 +7,7 @@ import subprocess
 from importlib.metadata import version
 from pathlib import Path
 
+from .contracts import validate_dataset_contract
 from .data import digest, ingest
 from .engine import baseline, compare, partition, validate_protocol
 from .policies import resolve_policies, resolve_reference
@@ -32,8 +33,7 @@ def scientific_spec(cfg, manifest):
 
 def execute(command, cfg, out, mode="development", reference=None, *, expected_spec=None,
             on_frozen=None, on_inspection=None, on_checkpoint=None):
-    if cfg["task_type"] != "regression":
-        raise ValueError("only regression is supported")
+    validate_dataset_contract(cfg)
     rows, groups, manifest = ingest(cfg["dataset"], cfg["columns"])
     paired = "budget" in cfg or "paired_seeds" in cfg
     if not paired and ("policies" in cfg or "reference_policy" in cfg):

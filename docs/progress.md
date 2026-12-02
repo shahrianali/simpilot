@@ -194,3 +194,30 @@ Paired runs can declare an ordered list of policy variants and a reference ID. T
 - A headless Chromium smoke check exercised the Django-rendered editor's add/remove controls, serialized order, parameters and reference, and return to legacy defaults. Hosted CI was not run.
 
 [Example, contract and measured demo](v2/m9-policies.md). Next bounded task: M10, implement and test the predeclared disagreement shortlist and within-batch diversity policy before evaluating it on concrete validation.
+
+## M10 completed — disagreement with within-batch diversity
+
+The primary concrete validation MAE at 100 labels was 7.1873 MPa for random, 8.4301 for legacy disagreement and 7.5812 for the hybrid. All 15 concrete and 9 synthetic trajectories finished. Both legacy policies reproduced their historical selection and prediction trajectories on the original splits. The concrete test set stayed sealed, with zero recorded inspections in the local ledger.
+
+Local commands and outcomes (from the project root in the active environment):
+
+- `python -m simpilot run --mode development --config examples/concrete/m10.json --out artifacts/m10-concrete` — 135 validation checkpoints.
+- `python -m simpilot run --mode development --config examples/m10-friedman.json --out artifacts/m10-friedman` — 81 validation checkpoints.
+- `python -m simpilot reproduce --bundle artifacts/m10-concrete --out artifacts/m10-concrete-repeat` — passed the saved-history, prediction and metric comparison.
+- `python -m examples.concrete.m10_analysis artifacts/m10-concrete docs/v2/m10-concrete-curves.csv` and the same command with friedman in both paths — exported the individual checkpoints and batch diagnostics.
+- `bash scripts/ci-engine.sh` — 32 tests passed, including identity controls, tie handling, hidden labels, partial batches and synthetic-only final reconstruction, followed by a successful CLI smoke run and reproduction.
+- `bash scripts/ci-postgres.sh` — all six database/web tests passed on a fresh PostgreSQL 16 cluster, including a three-policy M10 run through the worker and sealed results. Django checks and the migration drift check passed.
+
+[Benchmark report, uncertainty, limitations and artifact guide](v2/m10-concrete.md).
+
+## M11 first increment verified (2026-12-02)
+
+M10 closeout used its stored evidence. Diversifying the shortlist lowered concrete validation MAE by 0.849 MPa relative to disagreement. Uniform sampling retained a 0.394 MPa advantage over the hybrid. The concrete manifest remains sealed and the read-only local audit query found zero inspections.
+
+CLI configs and JSON API submissions can now declare a versioned numeric regression contract. The engine and queue check input availability, supported types, missing values, target access and deployment population before ingestion. The declaration is part of the frozen scientific specification. Historical configuration hashes remain reproducible. [Contract fields and example](decisions.md#m11-first-increment--explicit-numeric-regression-contract)
+
+- `bash scripts/ci-engine.sh` passed 34 tests and the CLI smoke reproduction. Tests compared grouped IDs, predictions and errors with and without the explicit contract and rejected incompatible declarations before ingestion.
+- `bash scripts/ci-postgres.sh` passed 7 tests on a disposable PostgreSQL 16 cluster. The API rejected incompatible submissions without creating an experiment or attempt, and the worker preserved a valid contract through publication.
+- Temporary synthetic CLI runs exercised `validate`, `run --mode development` and `reproduce`. Three invalid CLI validations produced no output bundle. The valid replay reproduced four files byte-for-byte: scientific specification, frozen history, metrics and predictions.
+
+Next bounded increment: train-fitted categorical encoding and an explicit missing-value policy for mixed regression, with held-out-category and acquisition-geometry checks.

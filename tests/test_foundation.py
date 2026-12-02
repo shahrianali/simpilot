@@ -38,6 +38,39 @@ class Foundation(unittest.TestCase):
     def load(self):
         return ingest(self.cfg["dataset"], self.roles)
 
+    def test_numeric_contract_preserves_split_and_results(self):
+        contract = dict(schema_version=1, features={"x": {"type": "numeric", "available_at_prediction": True}},
+                        target_availability="on_reveal", missing_values="reject", deployment_population="new_groups")
+        legacy = execute("run", self.cfg, self.root / "legacy")
+        explicit = execute("run", self.cfg | {"dataset_contract": contract}, self.root / "explicit")
+        for field in ("result.json", "validation_predictions.json", "split.json"):
+            self.assertEqual(explicit[field], legacy[field])
+        for key in ("dataset_version", "split_sha256"):
+            self.assertEqual(explicit["manifest.json"][key], legacy["manifest.json"][key])
+        self.assertNotIn("dataset_contract", legacy["manifest.json"]["config"])
+        self.assertEqual(explicit["manifest.json"]["config"]["dataset_contract"], contract)
+        self.records[0][2] = ""
+        self.write()
+        with self.assertRaisesRegex(ValueError, "column x"):
+            execute("validate", self.cfg | {"dataset_contract": contract}, self.root / "invalid")
+
+    def test_incompatible_contract_fails_before_ingest(self):
+        base = dict(schema_version=1, features={"x": {"type": "numeric", "available_at_prediction": True}},
+                    target_availability="on_reveal", missing_values="reject", deployment_population="new_groups")
+        cases = [None, base | {"schema_version": True}, base | {"schema_version": 2},
+                 base | {"time_column": "when"}, base | {"features": {}}, base | {"missing_values": "impute"},
+                 base | {"target_availability": "visible"}, base | {"deployment_population": "future"},
+                 base | {"deployment_population": "new_observations"},
+                 base | {"features": {"y": base["features"]["x"]}},
+                 base | {"features": {"x": {"type": "categorical", "available_at_prediction": True}}},
+                 base | {"features": {"x": {"type": "numeric", "available_at_prediction": 1}}}]
+        with patch("simpilot.__main__.ingest") as ingest_mock:
+            for candidate in cases:
+                with self.subTest(candidate=candidate), self.assertRaises(ValueError):
+                    execute("validate", self.cfg | {"dataset_contract": candidate}, self.root / "invalid")
+            ingest_mock.assert_not_called()
+        self.assertFalse((self.root / "invalid").exists())
+
     def test_t01_invalid_csv(self):
         for index, value, diagnostic in [(0, "id1", "duplicate ID"), (2, "", "column x"),
                                          (3, "inf", "column y"), (2, "text", "column x")]:

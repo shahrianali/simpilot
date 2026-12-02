@@ -19,6 +19,8 @@ class VariantReplayTests(unittest.TestCase):
         cfg = read(repo / "examples/multi-policy.json")
         cfg["reference_policy"] = "random_alt"
         variants = cfg["policies"]
+        variants.append(dict(id="hybrid", strategy="disagreement_diversity", version=1,
+                             parameters={"shortlist_multiplier": 5}, label="Hybrid"))
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "config.json").write_text(json.dumps(cfg))
@@ -44,6 +46,9 @@ class VariantReplayTests(unittest.TestCase):
             self.assertEqual(histories, read(dev / "frozen_histories.json"))
             self.assertEqual(read(final / "inspection.json")["histories"], digest(histories))
             self.assertEqual([h["policy_variant"] for h in histories], variants)
+            hybrid = histories[-1]
+            self.assertEqual(len(hybrid["rounds"][-1]["event"]["selection"]["shortlist"]), 5)
+            self.assertEqual(hybrid["geometry"]["ddof"], 0)
             test_ids = read(final / "split.json")["test"]
             traces = read(final / "trajectories.json")
             for h, t in zip(histories, traces, strict=True):
