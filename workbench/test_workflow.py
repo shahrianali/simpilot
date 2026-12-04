@@ -195,9 +195,9 @@ class WebWorkflow(TransactionTestCase):
         self.assertEqual(manifest["spec_sha256"], spec.sha256)
         self.assertEqual(manifest["test_status"], "sealed")
 
-    def test_worker_publishes_all_three_m10_policies(self):
+    def test_worker_publishes_five_regression_policies(self):
         policies = [dict(id=name, strategy=name, version=1, parameters={})
-                    for name in ("random", "forest_disagreement", "disagreement_diversity")]
+                    for name in ("random", "forest_disagreement", "gsx", "igs", "disagreement_diversity")]
         cfg = dict(dataset=self.dataset, columns=dict(features=["x"], target="target", ignored=["note"]),
                    budget=dict(initial=10, batch=3, total=14), paired_seeds=[11], policies=policies)
         response = self.post("/api/experiments/", cfg)

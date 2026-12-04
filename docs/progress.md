@@ -229,3 +229,61 @@ Implemented mixed-feature regression in CLI, form, API, worker, selection and re
 - `bash scripts/ci-engine.sh` passed 37 tests plus CLI smoke reproduction. A grouped synthetic CSV exercises empty numeric and categorical features and a category present only in evaluation. At every checkpoint the test independently verifies medians and vocabulary against acquired rows. Synthetic final reconstruction and replay matched specifications, histories, predictions and metrics byte for byte.
 - `bash scripts/ci-postgres.sh` passed all 8 tests on a disposable PostgreSQL 16 cluster, including mixed column roles through the upload form, frozen-spec review, worker and results endpoint. Django checks and the migration drift check passed.
 - `python -m simpilot run --config examples/forestfires-mixed.json --mode development --out <temporary>/dev` completed. A read-only check of the concrete M10 manifest and local inspection ledger confirmed sealed status and zero inspections.
+
+## M12 started — five-policy regression comparison
+
+Compared the three M10 policies with GSx and iGS using the same forest, historical splits, paired seeds and label budgets (20 initial, batches of 10, total 100). All 25 concrete and 15 synthetic trajectories completed, totaling 360 checkpoint fits before replay. The M10 splits and scientific trajectories matched the archived development runs. Final-budget forest MAE, averaged across acquisition seeds:
+
+| Validation set | Random | Tree disagreement | Disagreement + diversity | GSx | iGS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Concrete, 5 seeds, MPa | 7.1873 | 8.4301 | 7.5812 | 7.2668 | 7.4116 |
+| Friedman, 3 seeds, synthetic response units | 2.4314 | 2.4932 | 2.6153 | 2.1701 | 2.3405 |
+
+Concrete random-minus-GSx was -0.0795 MPa (paired seed SD 0.5155); random-minus-iGS was -0.2243 (SD 0.7228). GSx beat random on 3 of 5 seeds despite its slightly worse mean. On Friedman, both greedy policies beat random on every tested seed. These comparisons describe one validation split per dataset.
+
+Commands executed locally:
+
+- `python -m simpilot run --mode development --config examples/concrete/m12.json --out artifacts/m12-concrete`
+- `python -m simpilot run --config examples/m12-friedman.json --mode development --out artifacts/m12-friedman`
+- `python -m simpilot reproduce --bundle artifacts/m12-concrete --out artifacts/m12-concrete-repeat` passed. Acquisitions, frozen histories, predictions and metrics matched byte for byte. The concrete manifest remained sealed and its local inspection count was zero.
+- `bash scripts/ci-engine.sh` passed 39 tests plus smoke reproduction. A hand-calculated fixture checks iGS utilities 9 and 4 and its within-batch pseudo-reference. Other tests cover GSx coverage, stable ties, hidden-label perturbation, and final replay using a disposable mixed regression fixture.
+- `bash scripts/ci-postgres.sh` passed all 8 worker/web tests on fresh PostgreSQL 16, including publication of all five policies. No migration drift.
+
+Remaining M12 work includes explicit multi-learner comparison with linear and CatBoost regressors. Margin/entropy require the pending classification contract, class ordering, probabilities and one-class fallback from M11. No hosted CI or public release was requested for this increment.
+
+## M12 regression learner comparison
+
+Completed the numeric learner comparison for concrete and synthetic Friedman. At 100 labels, CatBoost had the lowest mean MAE under each shared policy. Its best concrete result was 6.7478 MPa with random acquisition, and its best Friedman result was 1.9966 response units with GSx. The [comparison report](v2/m12-regression-learners.md) gives all 18 results, seed variation, model settings and reproduction commands.
+
+Successful local benchmark commands (from the project root):
+
+```bash
+OPENBLAS_NUM_THREADS=1 taskset -c 0 .venv/bin/python -m simpilot.benchmark --config examples/concrete/m12.json --reference artifacts/m12-concrete --out artifacts/m12-concrete-models
+OPENBLAS_NUM_THREADS=1 taskset -c 1 .venv/bin/python -m simpilot.benchmark --config examples/m12-friedman.json --reference artifacts/m12-friedman --out artifacts/m12-friedman-models
+OPENBLAS_NUM_THREADS=1 taskset -c 1 .venv/bin/python -m simpilot.benchmark --config examples/m12-friedman.json --reference artifacts/m12-friedman --out artifacts/m12-friedman-models-repeat
+```
+
+- Both split files and all shared forest trajectories matched the earlier M12 evidence. A separate check recalculated MAE and RMSE from the saved validation predictions at all 405 concrete and 243 Friedman checkpoints, including their cross-seed summaries. It checked the validation IDs, pool membership, and cumulative budgets through 100 distinct labels. The local concrete audit ledger showed zero final inspections before and after the benchmark.
+- The full Friedman replay matched both model-dependent and model-independent acquisitions, predictions and errors within the project's scientific comparison tolerances. The extra full concrete replay did not run. Earlier incomplete directories named `m12-learners-*` came from the initial CatBoost input-format error. The successful directories above contain all three models.
+- `taskset -c 2 .venv/bin/python -m unittest discover -s tests -v` passed all 42 engine tests, including the optional CatBoost replay test. With the virtual environment active, `OPENBLAS_NUM_THREADS=1 taskset -c 3 bash scripts/ci-postgres.sh` passed all 8 PostgreSQL tests, Django checks and the migration drift check.
+- Classification contracts and the margin/entropy comparison are still pending. The concrete final test remains sealed.
+
+## M12 complete — classification and regression comparisons
+
+Completed the remaining classification comparison through the benchmark CLI. Random, margin and entropy ran with a random forest, logistic regression and CatBoost on three paired seeds. All 27 trajectories used 100 distinct pool labels. At that budget, CatBoost with margin had the highest mean macro-F1 (0.9287), and logistic regression with margin had the lowest mean log loss (0.2398). The [classification report](v2/m12-classification.md) and [regression report](v2/m12-regression-learners.md) include all combinations and their scope.
+
+Commands executed from the project root:
+
+```bash
+OPENBLAS_NUM_THREADS=1 taskset -c 0 .venv/bin/python -m simpilot.benchmark --config examples/m12-classification.json --out artifacts/m12-classification-validated
+OPENBLAS_NUM_THREADS=1 taskset -c 0 .venv/bin/python -m simpilot.benchmark --config examples/m12-classification.json --reference artifacts/m12-classification-validated --out artifacts/m12-classification-replay
+OPENBLAS_NUM_THREADS=1 taskset -c 1 .venv/bin/python -m simpilot.benchmark --config examples/concrete/m12.json --reference artifacts/m12-concrete --out artifacts/m12-concrete-models-closure
+source .venv/bin/activate
+OPENBLAS_NUM_THREADS=1 taskset -c 2 bash scripts/ci-engine.sh
+OPENBLAS_NUM_THREADS=1 taskset -c 3 bash scripts/ci-postgres.sh
+```
+
+- The classification replay matched selections, predictions, probabilities and metrics for every learner. The split and summary matched byte for byte. An independent calculation from the stored predictions verified macro-F1, log loss and Brier scores at all 243 checkpoints, their means and seed SDs, validation IDs, pool membership and exact label counts.
+- The full concrete development replay matched the existing three learners' histories, predictions, metrics and summaries. A read-only audit found zero concrete final-test inspections.
+- The engine suite passed all 47 tests, including hand-calculated acquisition rankings, stable ties, class-column alignment, binary cold-start fallback and recovery, hidden-label perturbation, and a binary CSV replay. CLI smoke validation and reproduction also passed. All eight PostgreSQL tests passed on a fresh PostgreSQL 16 cluster with clean system and migration checks.
+- M12 delivers a CLI comparison suite. The optional pretrained learner was omitted. The next bounded milestone is M13: one paired missing-data intervention with fixed evaluation rows and targets.

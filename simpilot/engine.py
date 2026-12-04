@@ -44,21 +44,32 @@ def acquire_disagreement(oracle, pool_features, forest, batch_size, *, round_ind
     return oracle.reveal(ids, round_index=round_index, seed=seed, scores=scores)
 
 
-def fit(revealed, seed):
+def fit(revealed, seed, learner="forest"):
     x, y = zip(*revealed)
-    forest = RandomForestRegressor(n_estimators=64, max_depth=10, min_samples_leaf=2,
-                                   n_jobs=1, random_state=seed)
-    return float(np.mean(y)), forest.fit(x, y)
+    if learner == "forest":
+        model = RandomForestRegressor(n_estimators=64, max_depth=10, min_samples_leaf=2,
+                                      n_jobs=1, random_state=seed)
+    elif learner == "linear":
+        from sklearn.linear_model import LinearRegression
+        model = LinearRegression(n_jobs=1)
+    elif learner == "catboost":
+        from catboost import CatBoostRegressor
+        model = CatBoostRegressor(iterations=64, depth=6, learning_rate=0.1, loss_function="RMSE",
+                                  random_seed=seed, thread_count=1, task_type="CPU",
+                                  verbose=False, allow_writing_files=False)
+    else:
+        raise ValueError(f"unknown regression learner: {learner}")
+    return float(np.mean(y)), model.fit(list(x), list(y))
 
 
-def fit_checkpoint(revealed, seed, types):
+def fit_checkpoint(revealed, seed, types, learner="forest"):
     state = None
     if types is not None:
         x, y = zip(*revealed)
         state = fit_preprocessing(x, types)
         revealed = list(zip(encode(x, state), y))
-    mean, forest = fit(revealed, seed)
-    return mean, forest, state
+    mean, model = fit(revealed, seed, learner)
+    return mean, model, state
 
 
 def baseline(rows, parts, initial, base_seed, types=None):
@@ -76,17 +87,17 @@ def baseline(rows, parts, initial, base_seed, types=None):
     return result, predictions
 
 
-def evaluate(mean, forest, validation, state=None):
+def evaluate(mean, model, validation, state=None, learner="forest"):
     val = list(validation)
     x, actual = zip(*validation.values())
-    predictions = {"mean": np.full(len(val), mean), "forest": forest.predict(encode(x, state))}
+    predictions = {"mean": np.full(len(val), mean), learner: model.predict(encode(list(x), state))}
     metrics = {}
-    for model, pred in predictions.items():
+    for name, pred in predictions.items():
         err = pred - actual
-        metrics[model] = dict(mae=float(np.abs(err).mean()), rmse=float(np.sqrt((err**2).mean())))
+        metrics[name] = dict(mae=float(np.abs(err).mean()), rmse=float(np.sqrt((err**2).mean())))
     return metrics, [
-        dict(row_id=i, actual=y, mean=m, forest=f)
-        for i, y, m, f in zip(val, actual, predictions["mean"], predictions["forest"])]
+        {"row_id": i, "actual": y, "mean": m, learner: prediction}
+        for i, y, m, prediction in zip(val, actual, predictions["mean"], predictions[learner])]
 
 
 def validate_protocol(budget, seeds, pool_size):
@@ -102,9 +113,16 @@ def validate_protocol(budget, seeds, pool_size):
         raise ValueError("paired_seeds must be a nonempty list of unique integers")
 
 
-def compare(rows, parts, budget, seeds, on_checkpoint=None, *, policies=None, types=None):
+def compare(rows, parts, budget, seeds, on_checkpoint=None, *, policies=None, types=None, learner="forest"):
     """Run paired development trajectories on one fixed split."""
     variants = resolve_policies({} if policies is None else {"policies": policies})
+    if learner not in ("forest", "linear", "catboost"):
+        raise ValueError(f"unknown regression learner: {learner}")
+    if learner != "forest" and any(ALGORITHMS[v["strategy"], v["version"]].requires_tree_predictions
+                                   for v in variants):
+        raise ValueError("tree disagreement policies require the random forest learner")
+    if learner == "catboost" and types is not None:
+        raise ValueError("the CatBoost benchmark currently supports the numeric contract only")
     pool = sorted(parts["pool"])
     validate_protocol(budget, seeds, len(pool))
     features = {i: rows[i][0] for i in pool}
@@ -133,11 +151,12 @@ def compare(rows, parts, budget, seeds, on_checkpoint=None, *, policies=None, ty
             while True:
                 learner_seed = int(digest([seed, "learner", round_index])[:8], 16)
                 start = perf_counter()
-                mean, forest, state = fit_checkpoint([(features[i], known[i]) for i in sorted(known)], learner_seed, types)
+                training = [(features[i], known[i]) for i in sorted(known)]
+                mean, model, state = fit_checkpoint(training, learner_seed, types, learner)
                 fitted = perf_counter()
-                metrics, predictions = evaluate(mean, forest, validation, state)
+                metrics, predictions = evaluate(mean, model, validation, state, learner)
                 checkpoints.append(dict(round_index=round_index, label_count=oracle.label_count,
-                                        forest=forest.get_params(), validation=metrics,
+                                        **{learner: model.get_params()}, validation=metrics,
                                         predictions=predictions, fit_seconds=fitted-start,
                                         evaluation_seconds=perf_counter()-fitted,
                                         selection_seconds=selection_seconds))
@@ -152,8 +171,14 @@ def compare(rows, parts, budget, seeds, on_checkpoint=None, *, policies=None, ty
                 size = min(budget["batch"], left)
                 start = perf_counter()
                 candidates = {rid: features[rid] for rid in oracle.remaining_ids}
+                reference = {}
+                if algorithm.references:
+                    reference_ids = sorted(known)
+                    reference["reference_inputs"] = [features[i] for i in reference_ids]
+                    if algorithm.references == "observations":
+                        reference["reference_targets"] = [known[i] for i in reference_ids]
                 selected, query_seed, scores, detail = algorithm.select(
-                    variant, candidates, forest, size, seed, round_index, geometry, state)
+                    variant, candidates, model, size, seed, round_index, geometry, state, **reference)
                 selection_details.append(detail)
                 labels = oracle.reveal(selected, round_index=round_index, seed=query_seed, scores=scores)
                 selection_seconds = perf_counter() - start

@@ -1,9 +1,21 @@
 """Validate the scientific declarations shared by the CLI and queue before data access."""
 
 
-def validate_dataset_contract(cfg):
+def validate_dataset_contract(cfg, *, classification=False):
     """Absence of the opt-in dataset contract selects the historical numeric decoder."""
-    if cfg["task_type"] != "regression":
+    if classification:
+        task = cfg["task_type"]
+        labels = cfg.get("class_order")
+        if task not in ("binary_classification", "multiclass_classification"):
+            raise ValueError("classification requires a binary or multiclass task")
+        if (not isinstance(labels, list)
+                or not all(isinstance(s, str) and s.strip() == s and s for s in labels)
+                or len(set(labels)) != len(labels)
+                or (len(labels) != 2 if task == "binary_classification" else len(labels) < 3)):
+            raise ValueError("declare a unique ordered vocabulary matching the classification task")
+        if cfg.get("cold_start") != "random":
+            raise ValueError("a random one-class fallback must be declared")
+    elif cfg["task_type"] != "regression":
         raise ValueError("the available learner and metrics support numeric regression only")
     if "dataset_contract" not in cfg:
         return

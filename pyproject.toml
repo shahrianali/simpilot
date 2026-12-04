@@ -8,6 +8,9 @@ version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = ["scikit-learn==1.5.2"]
 
+[project.optional-dependencies]
+benchmark = ["catboost==1.2.8"]
+
 [project.scripts]
 simpilot = "simpilot.__main__:main"
 

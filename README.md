@@ -1,5 +1,5 @@
 # SimPilot
-SimPilot compares label acquisition policies for numeric regression at matched budgets. Its three registered algorithms sample uniformly, rank candidates by tree disagreement, or select a diverse batch from a high-disagreement shortlist. A paired experiment can run an ordered list of versioned variants with independent label histories, shared starting examples, shared learner settings and a named reference policy. [Three-variant demo and policy configuration](docs/v2/m9-policies.md)
+SimPilot compares label acquisition policies for numeric regression at matched budgets. Its five regression policies include uniform sampling, two tree-disagreement methods, greedy input coverage (GSx), and greedy input/output sampling (iGS). A paired experiment can run an ordered list of versioned variants with independent label histories, shared starting examples, shared learner settings and a named reference policy. [Three-variant demo and policy configuration](docs/v2/m9-policies.md)
 
 ## Run the synthetic demo
 
@@ -23,6 +23,27 @@ For the local Forest Fires download, place the pinned CSV at `datasets/forest+fi
 ```bash
 .venv/bin/python -m simpilot run --mode development --config examples/forestfires-mixed.json --out artifacts/mixed-demo
 ```
+
+## Five-policy regression comparison
+
+Run the synthetic benchmark locally with the existing forest and common starting labels:
+
+```bash
+.venv/bin/python -m simpilot run --mode development --config examples/m12-friedman.json --out artifacts/my-m12
+```
+
+GSx picks the eligible example farthest from its nearest represented example. iGS also considers how different its predicted response is from the measured response of each labeled example. Both update coverage within a batch before requesting its labels. [Concrete config](examples/concrete/m12.json) · [Measured results and verification](docs/progress.md#m12-started--five-policy-regression-comparison)
+
+## M12 comparison suite
+
+The benchmark CLI runs numeric regression and binary or multiclass classification comparisons. For a self-contained classification demo, activate the project virtual environment and use a fresh output directory.
+
+```bash
+python -m pip install 'catboost==1.2.8'
+python -m simpilot.benchmark --config examples/m12-classification.json --out artifacts/my-classification-demo
+```
+
+[Classification results and replay instructions](docs/v2/m12-classification.md) · [Concrete and Friedman learner comparisons](docs/v2/m12-regression-learners.md)
 
 ## Real-data result
 
@@ -59,4 +80,4 @@ bash scripts/ci-postgres.sh
 
 The PostgreSQL script needs a non-root OS user and the Ubuntu PostgreSQL 16 server and client binaries. It creates, tests and stops its own cluster in a private temporary directory. [CI workflow](.github/workflows/tests.yml) · [Verification record](docs/progress.md) · [Two-minute demonstration](docs/demo.md)
 
-The local single-owner workbench, three acquisition policies, synthetic and concrete examples, recovery and verified exports are implemented. External simulator integration, additional task types and hosted multi-user operation are future work.
+The local single-owner workbench, five acquisition policies, synthetic and concrete examples, recovery and verified exports are implemented. External simulator integration, additional task types and hosted multi-user operation are future work.

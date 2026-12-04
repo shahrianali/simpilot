@@ -49,6 +49,7 @@ class PolicyVariantTests(unittest.TestCase):
     def test_unrevealed_pool_labels_do_not_change_any_variant(self):
         variants = [*self.pair, self.third, dict(id="hybrid", strategy="disagreement_diversity",
                                                  version=1, parameters={})]
+        variants += [dict(id=k, strategy=k, version=1, parameters={}) for k in ("gsx", "igs")]
         reference = self.run_variants(variants)
         bought = {rid for trace in reference.values() for event in trace["history"]
                   for rid in event["new_ids"]}

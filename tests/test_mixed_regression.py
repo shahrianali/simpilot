@@ -44,7 +44,7 @@ class MixedRegressionTests(unittest.TestCase):
                             deployment_population="new_groups", features={
                                 k: dict(type=v, available_at_prediction=True) for k, v in schema.items()})
             cfg["dataset_contract"] = contract
-            cfg["policies"] = read(repo / "examples/m10-friedman.json")["policies"]
+            cfg["policies"] = read(repo / "examples/m12-friedman.json")["policies"]
             csv_path = root / "mixed.csv"
             cfg["dataset"] = dict(source="csv", path=str(csv_path))
             groups = {str(i): f"g{i//2}" for i in range(240)}

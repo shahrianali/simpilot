@@ -6,7 +6,7 @@ import math
 from collections import Counter
 from pathlib import Path
 
-from sklearn.datasets import make_friedman1
+from sklearn.datasets import make_classification, make_friedman1
 
 
 def digest(obj):
@@ -17,13 +17,19 @@ def source(cfg):
     if cfg["source"] == "csv":
         with Path(cfg["path"]).open("rb") as stream:
             return stream.read(10 * 1024**2 + 1)
-    if cfg["source"] != "synthetic_friedman1":
+    if cfg["source"] not in ("synthetic_friedman1", "synthetic_classification_v1"):
         raise ValueError("unsupported source")
     n, k = cfg["n_samples"], cfg["n_features"]
     if not 200 <= n <= 10000 or not 5 <= k <= 50:
         raise ValueError("demo requires 200-10000 rows and 5-50 features")
-    x, y = make_friedman1(n_samples=n, n_features=k, noise=cfg["noise"],
-                          random_state=cfg["generation_seed"])
+    if cfg["source"] == "synthetic_classification_v1":
+        x, y = make_classification(n_samples=n, n_features=k, n_informative=4, n_redundant=1,
+                                   n_classes=3, weights=[0.7, 0.2, 0.1], n_clusters_per_class=1,
+                                   flip_y=0.01, random_state=cfg["generation_seed"])
+        y = [f"class_{i}" for i in y]
+    else:
+        x, y = make_friedman1(n_samples=n, n_features=k, noise=cfg["noise"],
+                              random_state=cfg["generation_seed"])
     buf = io.StringIO(newline="")
     writer = csv.writer(buf)
     writer.writerow([f"x{i+1}" for i in range(k)] + ["target"])
@@ -31,7 +37,7 @@ def source(cfg):
     return buf.getvalue().encode()
 
 
-def ingest(cfg, roles, contract=None):
+def ingest(cfg, roles, contract=None, *, class_order=None):
     raw = source(cfg)
     if len(raw) > 10 * 1024**2:
         raise ValueError("CSV exceeds 10 MiB")
@@ -45,6 +51,8 @@ def ingest(cfg, roles, contract=None):
     if mixed:
         parser.update(version=2, feature_types={name: spec["type"] for name, spec in contract["features"].items()},
                       missing_values=contract["missing_values"])
+    if class_order is not None:
+        parser["class_order"] = list(class_order)
     version = digest([sha, parser])
     reader = csv.reader(io.StringIO(raw.decode(), newline=""), strict=True)
     original = next(reader, [])
@@ -68,6 +76,11 @@ def ingest(cfg, roles, contract=None):
         parsed = []
         for name in [*features, target]:
             value = record[name].strip()
+            if name == target and class_order is not None:
+                if value not in class_order:
+                    raise ValueError(f"record {pos}, column {name}: label outside declared vocabulary")
+                parsed.append(value)
+                continue
             if mixed and name != target:
                 if not value and contract["missing_values"] == "impute":
                     parsed.append(None)

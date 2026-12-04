@@ -43,6 +43,7 @@ class Algorithm:
     parameters: tuple[str, ...]
     requires_tree_predictions: bool
     prepare: Callable | None = None
+    references: str | None = None
 
 
 def select_random(variant, candidates, forest, batch_size, base_seed, round_index, geometry=None, state=None):
@@ -104,16 +105,65 @@ def select_diverse(variant, candidates, forest, batch_size, base_seed, round_ind
     return ids, forest.random_state, [scores[r] for r in ids], detail
 
 
+def select_greedy(variant, candidates, model, batch_size, base_seed, round_index, geometry, state,
+                  *, reference_inputs, reference_targets=None):
+    """Sequential batch extension. Only actually revealed targets can be initial references."""
+    ids = sorted(candidates)
+    if not 1 <= batch_size <= len(ids) or not reference_inputs:
+        raise ValueError("greedy selection needs eligible candidates and labeled references")
+    inputs = [candidates[i] for i in ids]
+    x = standardize(inputs, geometry)
+    centers = standardize(reference_inputs, geometry)
+    predictions = None
+    if variant["strategy"] == "igs":
+        if reference_targets is None or len(reference_targets) != len(centers):
+            raise ValueError("iGS requires a revealed response for every reference")
+        predictions = model.predict(encode(inputs, state))
+
+    nearest = np.full(len(ids), np.inf)
+    def update(center, response):
+        distances = np.linalg.norm(x - center, axis=1)
+        if predictions is not None:
+            distances *= np.abs(predictions - response)
+        np.minimum(nearest, distances, out=nearest)
+
+    for index, center in enumerate(centers):
+        update(center, reference_targets[index] if predictions is not None else None)
+    if not np.all(np.isfinite(nearest)):
+        raise ValueError("nonfinite greedy selection utility")
+    selected, steps = [], []
+    for step in range(batch_size):
+        # The first maximum is the lowest stable ID. A selected ID remains masked.
+        index = int(np.argmax(nearest))
+        rid = ids[index]
+        selected.append(rid)
+        entry = dict(row_id=rid, step=step + 1, utility=float(nearest[index]))
+        response = None
+        if predictions is not None:
+            response = float(predictions[index])
+            entry["predicted_response"] = response
+        steps.append(entry)
+        nearest[index] = -np.inf
+        if step + 1 < batch_size:
+            update(x[index], response)
+    detail = dict(batch_rule="sequential-greedy-v1", geometry_version=geometry["version"],
+                  selection_steps=steps)
+    learner_seed = int(digest([base_seed, "learner", round_index - 1])[:8], 16)
+    return selected, learner_seed, None, detail
+
+
 # Adapters get eligible features and the fitted learner. Only the engine owns
 # the oracle and can charge the returned batch.
 ALGORITHMS = {
+    ("gsx", 1): Algorithm(select_greedy, (), False, initial_geometry, "inputs"),
+    ("igs", 1): Algorithm(select_greedy, (), False, initial_geometry, "observations"),
     ("disagreement_diversity", 1): Algorithm(select_diverse, ("shortlist_multiplier",), True, initial_geometry),
     ("random", 1): Algorithm(select_random, ("seed_offset",), False),
     ("forest_disagreement", 1): Algorithm(select_disagreement, (), True),
 }
 
 
-def resolve_policies(cfg):
+def resolve_policies(cfg, *, algorithms=ALGORITHMS):
     """Decode a v1 implicit pair or validate an explicit ordered variant list."""
     if "policies" not in cfg:
         return [dict(id=name, strategy=name, version=1, parameters={}, label=name)
@@ -133,9 +183,9 @@ def resolve_policies(cfg):
         if variant_id in ids:
             raise ValueError(f"duplicate policy id: {variant_id}")
         ids.add(variant_id)
-        if not isinstance(strategy, str) or type(version) is not int or (strategy, version) not in ALGORITHMS:
+        if not isinstance(strategy, str) or type(version) is not int or (strategy, version) not in algorithms:
             raise ValueError(f"unsupported policy strategy/version: {strategy!r}/{version!r}")
-        algorithm = ALGORITHMS[strategy, version]
+        algorithm = algorithms[strategy, version]
         parameters = item["parameters"]
         if not isinstance(parameters, dict) or parameters.keys() - set(algorithm.parameters):
             raise ValueError(f"unsupported parameters for {strategy} v{version}")
