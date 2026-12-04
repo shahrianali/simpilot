@@ -95,3 +95,7 @@ Declare the task and ordered vocabulary before ingestion. Margin and entropy req
 ## M13 first missing-data intervention
 
 Use the M12 Friedman random acquisition stream and original partition. Hide x1 with a fixed, label-blind 30% mask on development inputs. Compare arithmetic mean with the current median at each checkpoint. Keep the missingness flag and fit both statistics exclusively on the identical acquired training rows. Use a single shared label ledger per seed. The decision rule requires the same direction of final MAE difference on every seed for a directional verdict. [Design and evidence](v2/m13-missing-data.md)
+
+## M14 first uncertainty experiment
+
+Use absolute-residual split conformal on the unmasked Friedman dataset and the final-budget uniform-random forest. Reserve 100 calibration rows from the historical pool before training. Count those labels separately from 100 training labels and the existing validation set. Reuse the same calibration and evaluation rows across training seeds. Freeze the 90% level, one-based finite-sample rank, inclusive endpoints and the x1 threshold of 0.5 before evaluation. Report hits, denominator and full width together. [Protocol and measured results](v2/m14-friedman-intervals.md)

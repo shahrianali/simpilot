@@ -303,3 +303,19 @@ OPENBLAS_NUM_THREADS=1 taskset -c 3 bash scripts/ci-postgres.sh
 ```
 
 The scientific replay matched, and `cmp` found byte-identical result summaries. A separate audit verified every acquisition, learner seed, validation ID and target against the historical M12 random traces and recalculated all 54 checkpoint MAEs and RMSEs. A read-only count of concrete final inspections was zero before and after the runs. All 51 engine tests and the CLI smoke reproduction passed. All eight PostgreSQL tests, system checks and migration checks passed on a fresh PostgreSQL 16 cluster.
+
+## M14 started — 90% split-conformal intervals
+
+On the historical Friedman validation rows, 828 of 900 predictions across three seeds contained the observed response. Mean full width was 10.557 synthetic response units. Each fit used 100 training labels and 100 additional calibration labels. See the [experiment report](v2/m14-friedman-intervals.md) for seed and slice results, limits and reproduction instructions.
+
+Commands executed locally:
+
+```bash
+OPENBLAS_NUM_THREADS=1 .venv/bin/python -m simpilot.conformal --out artifacts/m14-friedman-90
+OPENBLAS_NUM_THREADS=1 .venv/bin/python -m simpilot.conformal --reference artifacts/m14-friedman-90 --out artifacts/m14-friedman-90-repeat
+source .venv/bin/activate
+OPENBLAS_NUM_THREADS=1 taskset -c 2 bash scripts/ci-engine.sh
+OPENBLAS_NUM_THREADS=1 taskset -c 3 bash scripts/ci-postgres.sh
+```
+
+Replay passed, and byte comparisons of both row-level runs and summaries matched. A separate calculation sorted the calibration residuals and rebuilt all 900 intervals, hit flags and the mean width. It verified disjoint roles, the original validation/test IDs and exactly 100 distinct eligible training labels per seed. The local concrete audit ledger showed zero final inspections before and after the experiment. All 54 engine tests and the CLI smoke reproduction passed, as did eight PostgreSQL tests, Django system checks and migration checks. Independent confirmation and shift evaluation are available as later M14 tasks.
