@@ -91,3 +91,7 @@ Use the intersection of compatible acquisition strategies (random, GSx, iGS) for
 ## M12 classification benchmark
 
 Declare the task and ordered vocabulary before ingestion. Margin and entropy require probability-producing classifiers. Validation uses the full vocabulary even when training has seen fewer classes. A one-class start uses a class-prior predictor and paired random acquisition until a second class arrives. The benchmark records the fallback and charges each acquired row. The three-way comparison uses a versioned, imbalanced synthetic example with numeric inputs so anyone can replay it. Logistic regression uses training-only standardization. The measured protocol, metric conventions, fixed model settings and compute budget are in [the classification report](v2/m12-classification.md). The optional pretrained adapter is outside the required M12 suite.
+
+## M13 first missing-data intervention
+
+Use the M12 Friedman random acquisition stream and original partition. Hide x1 with a fixed, label-blind 30% mask on development inputs. Compare arithmetic mean with the current median at each checkpoint. Keep the missingness flag and fit both statistics exclusively on the identical acquired training rows. Use a single shared label ledger per seed. The decision rule requires the same direction of final MAE difference on every seed for a directional verdict. [Design and evidence](v2/m13-missing-data.md)

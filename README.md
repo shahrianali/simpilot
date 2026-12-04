@@ -45,6 +45,10 @@ python -m simpilot.benchmark --config examples/m12-classification.json --out art
 
 [Classification results and replay instructions](docs/v2/m12-classification.md) · [Concrete and Friedman learner comparisons](docs/v2/m12-regression-learners.md)
 
+## M13 missing-data trial
+
+Compare mean and median filling on the same revealed labels and validation rows with `python -m simpilot.intervention --out artifacts/my-m13`. [Measured results and replay instructions](docs/v2/m13-missing-data.md)
+
 ## Real-data result
 
 On I-Cheng Yeh’s UCI Concrete Compressive Strength dataset, uniform acquisition produced the lowest mean validation MAE at 100 labels on the chosen split. The budget includes 20 initial labels. All five predeclared paired seeds completed.

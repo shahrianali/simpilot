@@ -62,11 +62,11 @@ def fit(revealed, seed, learner="forest"):
     return float(np.mean(y)), model.fit(list(x), list(y))
 
 
-def fit_checkpoint(revealed, seed, types, learner="forest"):
+def fit_checkpoint(revealed, seed, types, learner="forest", *, numeric_fill="median"):
     state = None
     if types is not None:
         x, y = zip(*revealed)
-        state = fit_preprocessing(x, types)
+        state = fit_preprocessing(x, types, numeric_fill=numeric_fill)
         revealed = list(zip(encode(x, state), y))
     mean, model = fit(revealed, seed, learner)
     return mean, model, state

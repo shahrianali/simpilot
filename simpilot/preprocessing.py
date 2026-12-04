@@ -8,18 +8,21 @@ ENCODER_VERSION = "median-onehot-v1"
 MAX_CATEGORIES = 32
 
 
-def fit_preprocessing(inputs, types):
+def fit_preprocessing(inputs, types, *, numeric_fill="median"):
     """Fit on the caller's labeled inputs, in the declared feature order."""
+    if numeric_fill not in ("median", "mean"):
+        raise ValueError("numeric_fill must be median or mean")
+    reduce = np.median if numeric_fill == "median" else np.mean
     columns = []
     for index, kind in enumerate(types):
         observed = [row[index] for row in inputs if row[index] is not None]
         if kind == "numeric":
-            columns.append(dict(type=kind, median=float(np.median(observed)) if observed else 0.0))
+            columns.append({"type": kind, numeric_fill: float(reduce(observed)) if observed else 0.0})
         else:
             counts = Counter(observed)
             ordered = sorted(counts, key=lambda value: (-counts[value], value))
             columns.append(dict(type=kind, categories=ordered[:MAX_CATEGORIES]))
-    return dict(version=ENCODER_VERSION, columns=columns)
+    return dict(version=ENCODER_VERSION if numeric_fill == "median" else "mean-onehot-v1", columns=columns)
 
 
 def encode(inputs, state):
@@ -29,7 +32,8 @@ def encode(inputs, state):
     for index, column in enumerate(state["columns"]):
         values = [row[index] for row in inputs]
         if column["type"] == "numeric":
-            block = [(column["median"] if v is None else v, v is None) for v in values]
+            fill = column["median"] if "median" in column else column["mean"]
+            block = [(fill if v is None else v, v is None) for v in values]
         else:
             # Missing and other/unseen have separate reserved columns.
             levels = {v: j for j, v in enumerate(column["categories"])}

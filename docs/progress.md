@@ -287,3 +287,19 @@ OPENBLAS_NUM_THREADS=1 taskset -c 3 bash scripts/ci-postgres.sh
 - The full concrete development replay matched the existing three learners' histories, predictions, metrics and summaries. A read-only audit found zero concrete final-test inspections.
 - The engine suite passed all 47 tests, including hand-calculated acquisition rankings, stable ties, class-column alignment, binary cold-start fallback and recovery, hidden-label perturbation, and a binary CSV replay. CLI smoke validation and reproduction also passed. All eight PostgreSQL tests passed on a fresh PostgreSQL 16 cluster with clean system and migration checks.
 - M12 delivers a CLI comparison suite. The optional pretrained learner was omitted. The next bounded milestone is M13: one paired missing-data intervention with fixed evaluation rows and targets.
+
+## M13 complete — one paired missing-data trial
+
+Compared mean and median fill on a controlled missing-input version of the M12 Friedman validation experiment. With 100 labels, mean fill reduced final MAE from 2.6914 to 2.6759 synthetic response units. The paired benefit ranged from 0.0021 to 0.0245 over three seeds. The [report](v2/m13-missing-data.md) includes the evidence limits, validation slices and replay instructions.
+
+Commands executed locally:
+
+```bash
+OPENBLAS_NUM_THREADS=1 .venv/bin/python -m simpilot.intervention --out artifacts/m13-friedman-missing
+OPENBLAS_NUM_THREADS=1 .venv/bin/python -m simpilot.intervention --reference artifacts/m13-friedman-missing --out artifacts/m13-friedman-missing-repeat
+source .venv/bin/activate
+OPENBLAS_NUM_THREADS=1 taskset -c 2 bash scripts/ci-engine.sh
+OPENBLAS_NUM_THREADS=1 taskset -c 3 bash scripts/ci-postgres.sh
+```
+
+The scientific replay matched, and `cmp` found byte-identical result summaries. A separate audit verified every acquisition, learner seed, validation ID and target against the historical M12 random traces and recalculated all 54 checkpoint MAEs and RMSEs. A read-only count of concrete final inspections was zero before and after the runs. All 51 engine tests and the CLI smoke reproduction passed. All eight PostgreSQL tests, system checks and migration checks passed on a fresh PostgreSQL 16 cluster.
