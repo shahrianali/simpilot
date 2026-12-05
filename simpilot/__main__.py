@@ -13,7 +13,7 @@ from .engine import baseline, compare, partition, validate_protocol
 from .policies import resolve_policies, resolve_reference
 from .preprocessing import ENCODER_VERSION, MAX_CATEGORIES
 from .protocol import development_view, final_evaluation, freeze, match
-from .audit import prior_inspections, record_inspection
+from .audit import local_path, prior_inspections, record_inspection
 from .reporting import checksum, export_report, inventory, read, save
 
 
@@ -70,7 +70,8 @@ def execute(command, cfg, out, mode="development", reference=None, *, expected_s
                         data_requirement="requires original dataset" if cfg["dataset"]["source"]=="csv"
                         else "pinned synthetic generator")
         prior_events = prior_inspections(manifest["dataset_version"], audit_settings)
-        manifest.update(prior_test_inspections=prior_events,
+        manifest.update(audit_scope="local" if local_path(audit_settings) else "shared",
+                        prior_test_inspections=prior_events,
                         exploratory=any(split!=manifest["split_sha256"] or spec!=spec_hash
                                         for split,spec,_ in prior_events))
         if reference:

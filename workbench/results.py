@@ -3,7 +3,7 @@ import json
 import zipfile
 from tempfile import SpooledTemporaryFile
 
-from django.conf import settings
+from .storage import ArtifactStore
 from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.views.decorators.http import require_GET
@@ -17,8 +17,8 @@ from .web import api, get_attempt
 def file_for(attempt,name):
     if attempt.state!="succeeded":
         raise Conflict("Complete artifacts are available after successful publication.")
-    record = get_object_or_404(attempt.artifact_set,path=f"attempts/{attempt.pk}/{name}")
-    path = settings.STORE/record.path
+    record = get_object_or_404(attempt.artifact_set,path=ArtifactStore().key(attempt.pk, name))
+    path = ArtifactStore().path(record.path)
     if not path.is_file() or path.is_symlink() or checksum(path)!=record.sha256:
         raise Conflict("Artifact integrity check failed.")
     return path

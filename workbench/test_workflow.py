@@ -58,6 +58,29 @@ class WebWorkflow(TransactionTestCase):
         self.assertFalse(self.client.get(url+"results/").json()["complete"])
         self.assertEqual(self.client.get(url+"export/").status_code,409)
 
+    def test_orphan_after_rename_preserves_inspection(self):
+        from django.core.management import call_command
+        from django.db import connection
+        from simpilot.audit import prior_inspections
+
+        url = self.queue("rename-failure", "final")
+        attempt = claim()
+        dataset = attempt.run.spec.dataset.identity
+        before = prior_inspections(dataset, connection.settings_dict)
+        with patch("workbench.service.Artifact.objects.bulk_create", side_effect=ValueError("after rename")):
+            with self.assertRaisesRegex(ValueError, "after rename"):
+                run_claimed(attempt)
+        attempt.refresh_from_db()
+        self.assertEqual(attempt.state, "failed")
+        self.assertIsNone(attempt.manifest)
+        self.assertFalse(attempt.artifact_set.exists())
+        self.assertTrue((self.store / "attempts" / str(attempt.pk)).is_dir())
+        listing = io.StringIO()
+        call_command("find_orphans", stdout=listing)
+        self.assertEqual(listing.getvalue().strip(), str(attempt.pk))
+        self.assertFalse(self.client.get(url+"results/").json()["complete"])
+        self.assertEqual(len(prior_inspections(dataset, connection.settings_dict)), len(before)+1)
+
     def test_t16_t17_reporting_failure_fencing_and_retry(self):
         url = self.queue("final-fixture","final")
         first = claim()

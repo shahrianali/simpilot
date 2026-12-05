@@ -19,6 +19,7 @@ from simpilot.data import digest, ingest, source
 from simpilot.engine import partition, validate_protocol
 from simpilot.audit import prior_inspections
 from simpilot.reporting import checksum, read
+from .storage import ArtifactStore
 from .models import Artifact, DatasetVersion, EvaluationAudit, ExperimentSpec, MetricPoint, Run, RunAttempt
 
 
@@ -124,7 +125,7 @@ def verified_records(attempt, stage):
         path = stage/name
         if Path(name).name!=name or path.is_symlink() or path.stat().st_size!=info["bytes"] or checksum(path)!=info["sha256"]:
             raise ValueError(f"invalid artifact: {name}")
-        artifacts.append(Artifact(attempt=attempt,path=f"attempts/{attempt.pk}/{name}",
+        artifacts.append(Artifact(attempt=attempt,path=ArtifactStore().key(attempt.pk, name),
                                   size=info["bytes"],sha256=info["sha256"]))
     with (stage/"metrics.csv").open(newline="") as stream:
         metrics = [MetricPoint(attempt=attempt,policy=r["policy"],seed=r["seed"],labels=int(r["labels"]),
@@ -136,8 +137,8 @@ def verified_records(attempt, stage):
 def run_claimed(attempt):
     token = attempt.worker_token
     owned = RunAttempt.objects.filter(pk=attempt.pk,state="running",worker_token=token)
-    stage = settings.STORE / "staging" / f"{attempt.pk}-{token}"
-    final = settings.STORE / "attempts" / str(attempt.pk)
+    store = ArtifactStore()
+    stage = store.staging(attempt.pk, token)
 
     stopped = Event()
     def pulse():
@@ -179,11 +180,10 @@ def run_claimed(attempt):
         execute("run",attempt.run.spec.config,stage,attempt.run.mode,
                 audit_settings=connection.settings_dict, expected_spec=attempt.run.spec.sha256,on_frozen=reporting_stage,on_inspection=inspection,on_checkpoint=checkpoint)
         index, artifacts, metrics = verified_records(attempt,stage)
-        final.parent.mkdir(parents=True,exist_ok=True)
         with transaction.atomic():
             if owned.select_for_update().get().cancel_requested:
                 raise Cancelled()
-            stage.rename(final)
+            store.publish(stage, attempt.pk)
             Artifact.objects.bulk_create(artifacts)
             MetricPoint.objects.bulk_create(metrics)
             owned.update(state="succeeded",manifest=index,finished=timezone.now(),worker_token=None)

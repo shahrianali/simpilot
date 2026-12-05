@@ -333,3 +333,9 @@ The 90% Friedman intervals covered 91.8% of fresh ordinary responses and 90.1% u
 Applied PostgreSQL migration 0004 to the local project database. Imported 36 historical events; a repeat imported zero. A read-only comparison matched all six historical fields across both databases and counted zero inspections for concrete. On a disposable PostgreSQL cluster a CLI final run from another working directory was visible to the worker, and a later CLI development run saw both synthetic inspections. All nine workbench tests passed. Reproduce the integration check with `bash scripts/ci-postgres.sh`; run the engine suite against its own disposable ledger with `bash scripts/ci-postgres.sh engine`. [Cutover instructions](workbench.md#shared-final-test-inspection-history)
 
 The disposable engine run passed all 54 tests and the CLI smoke reproduction.
+
+## M15 complete — offline import and local artifact publication
+
+The standalone CLI can explicitly record local-only inspection history and import it into PostgreSQL once per event. The worker and results endpoints use a common local artifact store. A simulated database registration failure after the filesystem rename left an identifiable orphan bundle, a failed attempt with zero registered artifacts, and one durable shared inspection. The results endpoint returned incomplete status.
+
+Ran `bash scripts/ci-postgres.sh engine` (54 engine tests and CLI reproduction passed) and `bash scripts/ci-postgres.sh` (offline synthetic final and repeat-import checks, 10 PostgreSQL tests, system and migration checks passed). A read-only count on the project database confirmed zero concrete final inspections. [Operating instructions](workbench.md#offline-cli-and-unregistered-bundles)

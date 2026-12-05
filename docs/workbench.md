@@ -78,4 +78,10 @@ python manage.py migrate --noinput
 python -m simpilot.audit --import-sqlite artifacts/evaluation-audit/inspections.sqlite
 ```
 
-For an existing installation, stop old writers before copying the ledger. Repeat the import for each legacy working directory that has a ledger. A fresh installation needs only the migration. The importer opens SQLite read-only and can be rerun. Both paired development and final runs require the shared database so that reported prior exposure is accurate. Final runs commit the inspection before scoring, including when a later stage fails. Use the same environment in every CLI shell. Other installations can use the PostgreSQL settings described above.
+For an existing installation, stop old writers before copying the ledger. Repeat the import for each legacy working directory that has a ledger. A fresh installation needs only the migration. The importer opens SQLite read-only and can be rerun. Shared-mode paired runs require PostgreSQL so that reported prior exposure is accurate. Final runs commit the inspection before scoring, including when a later stage fails. Use the same environment in every CLI shell. Other installations can use the PostgreSQL settings described above.
+
+### Offline CLI and unregistered bundles
+
+For a standalone CLI run, explicitly set `SIMPILOT_LOCAL_LEDGER=/absolute/path/to/inspections.sqlite` on that invocation. Its manifest records local audit scope. Its prior history covers only that file. Import the file later with `python -m simpilot.audit --import-sqlite /absolute/path/to/inspections.sqlite` using your shared PostgreSQL settings. Repeating the import preserves the same event identity. Workers always use the shared database.
+
+Run `python manage.py find_orphans` against the worker's database and storage directory to list published bundle names without a successful registered attempt. This read-only command waits for in-flight publication transactions and leaves the files available for investigation.

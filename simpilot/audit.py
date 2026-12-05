@@ -25,22 +25,59 @@ def history(db, dataset):
                       "ORDER BY time::timestamptz,id", (dataset,)).fetchall()
 
 
+def local_path(settings):
+    value = os.environ.get("SIMPILOT_LOCAL_LEDGER")
+    return Path(value) if value and settings is None else None
+
+
+def local_connection(path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path)
+    db.execute("CREATE TABLE IF NOT EXISTS inspections (dataset TEXT, split TEXT, spec TEXT,"
+               " histories TEXT, attempt TEXT, time TEXT)")
+    return db
+
+
 def prior_inspections(dataset, settings=None):
+    path = local_path(settings)
+    if path:
+        db = local_connection(path)
+        try:
+            return db.execute("SELECT split,spec,time FROM inspections WHERE dataset=? ORDER BY rowid",
+                              (dataset,)).fetchall()
+        finally:
+            db.close()
     with connect(settings) as db:
         return history(db, dataset)
 
 
 def record_inspection(manifest, spec_hash, history_hash, out, settings=None):
     dataset, split = manifest["dataset_version"], manifest["split_sha256"]
-    with connect(settings) as db:
-        db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))", (dataset,))
-        prior = history(db, dataset)
-        when = datetime.now(timezone.utc).isoformat()
-        db.execute("INSERT INTO simpilot_inspections(dataset,split,spec,histories,attempt,time) "
-                   "VALUES (%s,%s,%s,%s,%s,%s)", (dataset, split, spec_hash, history_hash,
-                                                  str(out.resolve()), when))
+    path = local_path(settings)
+    if path:
+        db = local_connection(path)
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            prior = db.execute("SELECT split,spec,time FROM inspections WHERE dataset=? ORDER BY rowid",
+                               (dataset,)).fetchall()
+            when = datetime.now(timezone.utc).isoformat()
+            row = (dataset, split, spec_hash, history_hash, str(out.resolve()), when)
+            db.execute("INSERT INTO inspections VALUES (?,?,?,?,?,?)", row)
+            db.commit()
+        finally:
+            db.close()
+    else:
+        with connect(settings) as db:
+            db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))", (dataset,))
+            prior = history(db, dataset)
+            when = datetime.now(timezone.utc).isoformat()
+            db.execute("INSERT INTO simpilot_inspections(dataset,split,spec,histories,attempt,time) "
+                       "VALUES (%s,%s,%s,%s,%s,%s)", (dataset, split, spec_hash, history_hash,
+                                                      str(out.resolve()), when))
     return dict(dataset=dataset,split=split,spec=spec_hash,histories=history_hash,
                 inspected_at=when,prior_inspections=prior,
+                audit_scope="local" if path else "shared",
+                event_id=digest((dataset, split, spec_hash, history_hash, str(out.resolve()), when)),
                 exploratory=any(s != split or spec != spec_hash for s,spec,_ in prior))
 
 
