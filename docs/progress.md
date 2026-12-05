@@ -323,3 +323,13 @@ Replay passed, and byte comparisons of both row-level runs and summaries matched
 ## M14 fresh Friedman and input-shift evaluation
 
 Ran `.venv/bin/python -m simpilot.conformal_shift --reference artifacts/m14-friedman-90 --out artifacts/m14-friedman-shift`. The reference replay matched all three original fits' historical predictions and calibration evidence. Fresh ordinary coverage was 1,377/1,500 and high-input coverage was 1,352/1,500. Both had mean width 10.5566. Independently checked every saved endpoint pair's width and inclusion flag and recomputed both aggregate results. The concrete final inspection count was zero. [Method, per-seed results and reproduction](v2/m14-friedman-intervals.md#independent-confirmation-and-input-shift)
+
+## M14 closed
+
+The 90% Friedman intervals covered 91.8% of fresh ordinary responses and 90.1% under the high-input shift. Both mean widths were 10.56 units. Independent samples, unchanged calibration and slice results complete this reliability experiment.
+
+## M15 started — shared inspection ledger
+
+Applied PostgreSQL migration 0004 to the local project database. Imported 36 historical events; a repeat imported zero. A read-only comparison matched all six historical fields across both databases and counted zero inspections for concrete. On a disposable PostgreSQL cluster a CLI final run from another working directory was visible to the worker, and a later CLI development run saw both synthetic inspections. All nine workbench tests passed. Reproduce the integration check with `bash scripts/ci-postgres.sh`; run the engine suite against its own disposable ledger with `bash scripts/ci-postgres.sh engine`. [Cutover instructions](workbench.md#shared-final-test-inspection-history)
+
+The disposable engine run passed all 54 tests and the CLI smoke reproduction.

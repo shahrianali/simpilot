@@ -103,3 +103,7 @@ Use absolute-residual split conformal on the unmasked Friedman dataset and the f
 ## M14 fresh-data confirmation
 
 Fix the original predictors and calibration radii for both populations. Evaluate 500 new ordinary Friedman examples and 500 independent examples conditioned on x1 ≥ 0.8, keeping the response and noise mechanism fixed. Report counts by training seed because all three forests share each evaluation sample.
+
+## M15 authoritative inspection history
+
+Use one PostgreSQL transaction to lock the dataset, read prior inspections and append an event before test evaluation. A database failure stops the run before scoring. The worker's attempt-linked event remains a publication detail. The shared ledger is the history used by both entry points. Import historical SQLite records explicitly at cutover.

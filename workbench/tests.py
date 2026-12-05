@@ -59,6 +59,33 @@ class QueueTests(TransactionTestCase):
         with self.assertRaises(DatabaseError),transaction.atomic():
             type(attempt.run.spec).objects.filter(pk=attempt.run.spec_id).update(config={})
 
+    def test_cli_and_worker_share_final_history(self):
+        import json
+        import os
+        import subprocess
+        import sys
+        import shutil
+
+        cfg = self.config
+        cfg["dataset"]["generation_seed"] = 15015
+        config = self.store / "config.json"
+        config.write_text(json.dumps(cfg))
+        shutil.copy("requirements.lock", self.store)
+        env = dict(os.environ, PGDATABASE=connection.settings_dict["NAME"], PYTHONPATH=str(Path.cwd()))
+        def cli(mode, output):
+            subprocess.run([sys.executable, "-m", "simpilot", "run", "--config", str(config),
+                            "--mode", mode, "--out", output], env=env, cwd=self.store, check=True)
+        cli("final", "first")
+        attempt = enqueue(cfg, "final", "shared-ledger")
+        self.assertEqual(len(attempt.run.spec.prior_inspections), 1)
+        run_claimed(claim())
+        event = read(self.store / "attempts" / str(attempt.pk) / "inspection.json")
+        self.assertEqual(event["prior_inspections"][0][2], read(self.store/"first/inspection.json")["inspected_at"])
+        cli("development", "after")
+        prior = read(self.store/"after/manifest.json")["prior_test_inspections"]
+        self.assertEqual(len(prior), 2)
+        self.assertEqual(prior[-1][2], event["inspected_at"])
+
     def test_stale_token_cannot_publish(self):
         enqueue(self.config,"development","fencing")
         old = claim()

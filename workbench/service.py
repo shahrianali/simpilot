@@ -17,7 +17,7 @@ from simpilot.__main__ import execute, scientific_spec
 from simpilot.contracts import validate_dataset_contract
 from simpilot.data import digest, ingest, source
 from simpilot.engine import partition, validate_protocol
-from simpilot.protocol import prior_inspections
+from simpilot.audit import prior_inspections
 from simpilot.reporting import checksum, read
 from .models import Artifact, DatasetVersion, EvaluationAudit, ExperimentSpec, MetricPoint, Run, RunAttempt
 
@@ -64,7 +64,7 @@ def freeze_spec(config):
     identity = metadata["dataset_version"]
     split_hash = digest([identity,cfg["columns"],parts])
     scientific = scientific_spec(cfg, dict(dataset_version=identity,split_sha256=split_hash))
-    prior = prior_inspections(Path("artifacts/evaluation-audit"),identity)
+    prior = prior_inspections(identity, connection.settings_dict)
     with transaction.atomic():
         version,_ = DatasetVersion.objects.get_or_create(identity=identity,defaults={"metadata":metadata})
         spec,_ = ExperimentSpec.objects.get_or_create(sha256=digest(scientific), defaults=dict(
@@ -177,7 +177,7 @@ def run_claimed(attempt):
         if not owned.exists():
             raise ValueError("attempt ownership expired")
         execute("run",attempt.run.spec.config,stage,attempt.run.mode,
-                expected_spec=attempt.run.spec.sha256,on_frozen=reporting_stage,on_inspection=inspection,on_checkpoint=checkpoint)
+                audit_settings=connection.settings_dict, expected_spec=attempt.run.spec.sha256,on_frozen=reporting_stage,on_inspection=inspection,on_checkpoint=checkpoint)
         index, artifacts, metrics = verified_records(attempt,stage)
         final.parent.mkdir(parents=True,exist_ok=True)
         with transaction.atomic():

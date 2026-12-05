@@ -67,3 +67,15 @@ The worker updates its heartbeat every ten seconds and checks cancellation at ch
 ### JSON API
 
 Use normal Django CSRF protection for state-changing requests, including the cookie and X-CSRFToken header. POST a multipart file and optional provenance to /api/datasets/. GET /api/datasets/{id}/ for schema and bounded preview. POST /api/experiments/ with dataset (UUID), columns (engine role declarations), budget, paired_seeds and optional split_seed/units. POST /api/experiments/{id}/runs/ with mode and a caller-generated key. Reusing the key with a different specification or mode returns 409. GET /api/runs/{id}/, results/, report/ or export/ for status, measurements, report and verified ZIP. POST cancel/, recover/ or retry/ on the same run; include the displayed attempt UUID to reject stale controls. Oversized files return 413. The workspace is a local single-owner service.
+
+## Shared final-test inspection history
+
+Configure the CLI and worker with the same PostgreSQL host, port, user and database. For the project's local socket cluster, run these commands from the repository root in an activated workbench environment:
+
+```bash
+export PGHOST="$PWD/.m5/socket" PGPORT=55439 PGDATABASE=simpilot PGUSER="$(id -un)"
+python manage.py migrate --noinput
+python -m simpilot.audit --import-sqlite artifacts/evaluation-audit/inspections.sqlite
+```
+
+For an existing installation, stop old writers before copying the ledger. Repeat the import for each legacy working directory that has a ledger. A fresh installation needs only the migration. The importer opens SQLite read-only and can be rerun. Both paired development and final runs require the shared database so that reported prior exposure is accurate. Final runs commit the inspection before scoring, including when a later stage fails. Use the same environment in every CLI shell. Other installations can use the PostgreSQL settings described above.

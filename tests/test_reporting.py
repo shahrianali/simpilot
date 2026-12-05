@@ -9,7 +9,8 @@ import tempfile
 import unittest
 
 from simpilot.data import digest
-from simpilot.protocol import match, prior_inspections
+from simpilot.protocol import match
+from simpilot.audit import prior_inspections
 from simpilot.reporting import export_report, read, save
 
 
@@ -47,8 +48,7 @@ class ReportingTests(unittest.TestCase):
             self.assertTrue(read(root/"rerun/reproduction.json")["passed"])
             cli("report","--bundle","final","--out","rendered")
             self.assertEqual((final/"metrics.csv").read_bytes(),(root/"rendered/metrics.csv").read_bytes())
-            self.assertEqual(len(prior_inspections(root/"artifacts/evaluation-audit",
-                                                  read(final/"manifest.json")["dataset_version"])),2)
+            self.assertEqual(len(prior_inspections(read(final/"manifest.json")["dataset_version"])),2)
             cfg["budget"]["total"] = 10
             (root/"config.json").write_text(json.dumps(cfg))
             cli("run","--config","config.json","--out","changed")

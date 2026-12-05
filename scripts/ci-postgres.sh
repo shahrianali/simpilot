@@ -16,6 +16,10 @@ export PGHOST="$cluster" PGPORT=55439 PGUSER="$(id -un)" PGDATABASE=simpilot
 "$pgbin/pg_ctl" -D "$cluster/data" -l "$cluster/server.log" -o "-c listen_addresses= -k $cluster -p $PGPORT" -w start
 "$pgbin/createdb" simpilot
 python manage.py migrate --noinput
+if [[ "${1:-}" == engine ]]; then
+  bash scripts/ci-engine.sh
+  exit
+fi
 python manage.py check
 python manage.py makemigrations --check --dry-run
 python manage.py test workbench -v 2

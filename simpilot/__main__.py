@@ -12,7 +12,8 @@ from .data import digest, ingest
 from .engine import baseline, compare, partition, validate_protocol
 from .policies import resolve_policies, resolve_reference
 from .preprocessing import ENCODER_VERSION, MAX_CATEGORIES
-from .protocol import development_view, final_evaluation, freeze, match, prior_inspections, record_inspection
+from .protocol import development_view, final_evaluation, freeze, match
+from .audit import prior_inspections, record_inspection
 from .reporting import checksum, export_report, inventory, read, save
 
 
@@ -35,7 +36,7 @@ def scientific_spec(cfg, manifest):
 
 
 def execute(command, cfg, out, mode="development", reference=None, *, expected_spec=None,
-            on_frozen=None, on_inspection=None, on_checkpoint=None):
+            on_frozen=None, on_inspection=None, on_checkpoint=None, audit_settings=None):
     validate_dataset_contract(cfg)
     rows, groups, manifest = ingest(cfg["dataset"], cfg["columns"], cfg.get("dataset_contract"))
     types = None
@@ -68,8 +69,7 @@ def execute(command, cfg, out, mode="development", reference=None, *, expected_s
         manifest.update(spec_sha256=spec_hash,evaluation_mode=mode,
                         data_requirement="requires original dataset" if cfg["dataset"]["source"]=="csv"
                         else "pinned synthetic generator")
-        audit_dir = Path("artifacts/evaluation-audit")
-        prior_events = prior_inspections(audit_dir,manifest["dataset_version"])
+        prior_events = prior_inspections(manifest["dataset_version"], audit_settings)
         manifest.update(prior_test_inspections=prior_events,
                         exploratory=any(split!=manifest["split_sha256"] or spec!=spec_hash
                                         for split,spec,_ in prior_events))
@@ -92,7 +92,8 @@ def execute(command, cfg, out, mode="development", reference=None, *, expected_s
         if on_frozen is not None:
             on_frozen()
         if mode == "final":
-            event = record_inspection(audit_dir,manifest,spec_hash,history_hash,out)
+            event = record_inspection(manifest,spec_hash,history_hash,out,audit_settings)
+            manifest.update(prior_test_inspections=event["prior_inspections"], exploratory=event["exploratory"])
             save(out/"inspection.json", event)
             if on_inspection is not None:
                 on_inspection(event)

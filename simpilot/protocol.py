@@ -1,9 +1,6 @@
 """Frozen-history reconstruction, scientific equality, and inspection lineage."""
 import json
 import math
-import sqlite3
-from datetime import datetime, timezone
-from pathlib import Path
 from time import perf_counter
 
 from .data import digest
@@ -67,37 +64,6 @@ def freeze(traces, cfg, parts, out):
         raise ValueError("missing trajectories at freeze")
     save(out/"frozen_histories.json", frozen)
     return digest(frozen)
-
-
-def prior_inspections(directory, dataset):
-    database = directory/"inspections.sqlite"
-    if not database.exists():
-        return []
-    db = sqlite3.connect(database)
-    try:
-        return db.execute("SELECT split,spec,time FROM inspections WHERE dataset=? ORDER BY rowid",
-                          (dataset,)).fetchall()
-    finally:
-        db.close()
-
-
-def record_inspection(directory, manifest, spec_hash, history_hash, out):
-    directory.mkdir(parents=True,exist_ok=True)
-    db = sqlite3.connect(directory/"inspections.sqlite")
-    try:
-        db.execute("CREATE TABLE IF NOT EXISTS inspections (dataset TEXT, split TEXT, spec TEXT, histories TEXT, attempt TEXT, time TEXT)")
-        db.execute("BEGIN IMMEDIATE")
-        lineage = manifest["dataset_version"], manifest["split_sha256"]
-        prior = db.execute("SELECT split,spec,time FROM inspections WHERE dataset=? ORDER BY rowid",lineage[:1]).fetchall()
-        when = datetime.now(timezone.utc).isoformat()
-        db.execute("INSERT INTO inspections VALUES (?,?,?,?,?,?)",
-                   (*lineage,spec_hash,history_hash,str(out.resolve()),when))
-        db.commit()
-        return dict(dataset=lineage[0],split=lineage[1],spec=spec_hash,histories=history_hash,
-                    inspected_at=when,prior_inspections=prior,
-                    exploratory=any(s!=lineage[1] or spec!=spec_hash for s,spec,_ in prior))
-    finally:
-        db.close()
 
 
 def final_evaluation(rows, parts, traces, out, frozen_hash, on_checkpoint=None, types=None):
