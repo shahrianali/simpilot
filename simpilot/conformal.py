@@ -51,12 +51,7 @@ def summarize_intervals(intervals):
                 mean_width=mean(widths) if count and len(widths) == count else None)
 
 
-def evaluate_intervals(model, calibration, validation):
-    predicted = model.predict([x for x, _ in calibration.values()])
-    residuals = [dict(row_id=rid, actual=y, prediction=float(p), score=abs(y - float(p)))
-                 for (rid, (_, y)), p in zip(calibration.items(), predicted, strict=True)]
-    rank, radius = calibration_radius([r["score"] for r in residuals])
-
+def predict_intervals(model, validation, radius):
     predictions = model.predict([x for x, _ in validation.values()])
     intervals = []
     for (rid, (x, y)), p in zip(validation.items(), predictions, strict=True):
@@ -66,6 +61,16 @@ def evaluate_intervals(model, calibration, validation):
         intervals.append(dict(row_id=rid, actual=y, prediction=center, lower=lo, upper=hi,
                               covered=radius is None or lo <= y <= hi,
                               slice="x1_low" if x[0] < 0.5 else "x1_high"))
+    return intervals
+
+
+def evaluate_intervals(model, calibration, validation):
+    predicted = model.predict([x for x, _ in calibration.values()])
+    residuals = [dict(row_id=rid, actual=y, prediction=float(p), score=abs(y - float(p)))
+                 for (rid, (_, y)), p in zip(calibration.items(), predicted, strict=True)]
+    rank, radius = calibration_radius([r["score"] for r in residuals])
+
+    intervals = predict_intervals(model, validation, radius)
     by_slice = {key: summarize_intervals([r for r in intervals if r["slice"] == key])
                 for key in ("x1_low", "x1_high")}
     return dict(rank=rank, radius=radius, unbounded=radius is None,

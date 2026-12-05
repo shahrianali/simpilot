@@ -30,3 +30,24 @@ python -m simpilot.conformal --reference artifacts/m14-first --out artifacts/m14
 ```
 
 The output records partition IDs, label histories, model settings, calibration predictions and residuals, interval endpoints, actual responses and coverage by seed and slice. The two measured runs produced byte-identical row-level results and summaries. The summary SHA-256 was `344e9c94451eeb8893cdbb92506cf46ebebfaea4215418f343d42238e62db908`. [Verification log](../progress.md)
+
+## Independent confirmation and input shift
+
+We rebuilt the three original forests and verified their acquisition histories, settings, calibration scores, radii and historical validation predictions against the saved M14 run. We then applied the frozen radii to two fresh samples. Both used the same Friedman response and noise generator. The ordinary sample used 500 rows (generation seed 14021). For the shift we generated 5,000 independent rows (seed 14022) and took the first 500 whose first input was at least 0.8. Selection used only that input. Each population was scored by all three forests.
+
+| Training seed | Fresh hits / 500 | High-input hits / 500 | Full width in either sample |
+| ---: | ---: | ---: | ---: |
+| 11 | 446 | 456 | 10.310 |
+| 29 | 461 | 439 | 10.029 |
+| 47 | 470 | 457 | 11.331 |
+| **Combined coverage and mean width** | **91.8%** | **90.1%** | **10.557** |
+
+The ordinary sample closely reproduced the historical 92.0% coverage. Average coverage was 1.7 percentage points lower on the high-input sample. One of the three forests covered more of the shifted rows. These counts describe one fresh sample per population and do not establish the size of a general shift effect. The widths stayed fixed because each forest used its original calibration radius for every prediction. The usual 90% coverage assurance assumes that future cases and calibration cases are exchangeable. The deliberately shifted population changes that assumption.
+
+From the project root, first create the reference with the command above, then run:
+
+```bash
+python -m simpilot.conformal_shift --reference artifacts/m14-first --out artifacts/m14-fresh-shift
+```
+
+Each model still uses 100 training and 100 calibration labels. The 1,000 additional distinct responses were used exclusively for evaluation. The output includes the generator settings, source hashes, per-seed endpoints and aggregate coverage and width.

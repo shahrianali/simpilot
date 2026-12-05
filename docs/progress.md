@@ -319,3 +319,7 @@ OPENBLAS_NUM_THREADS=1 taskset -c 3 bash scripts/ci-postgres.sh
 ```
 
 Replay passed, and byte comparisons of both row-level runs and summaries matched. A separate calculation sorted the calibration residuals and rebuilt all 900 intervals, hit flags and the mean width. It verified disjoint roles, the original validation/test IDs and exactly 100 distinct eligible training labels per seed. The local concrete audit ledger showed zero final inspections before and after the experiment. All 54 engine tests and the CLI smoke reproduction passed, as did eight PostgreSQL tests, Django system checks and migration checks. Independent confirmation and shift evaluation are available as later M14 tasks.
+
+## M14 fresh Friedman and input-shift evaluation
+
+Ran `.venv/bin/python -m simpilot.conformal_shift --reference artifacts/m14-friedman-90 --out artifacts/m14-friedman-shift`. The reference replay matched all three original fits' historical predictions and calibration evidence. Fresh ordinary coverage was 1,377/1,500 and high-input coverage was 1,352/1,500. Both had mean width 10.5566. Independently checked every saved endpoint pair's width and inclusion flag and recomputed both aggregate results. The concrete final inspection count was zero. [Method, per-seed results and reproduction](v2/m14-friedman-intervals.md#independent-confirmation-and-input-shift)

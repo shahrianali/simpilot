@@ -99,3 +99,7 @@ Use the M12 Friedman random acquisition stream and original partition. Hide x1 w
 ## M14 first uncertainty experiment
 
 Use absolute-residual split conformal on the unmasked Friedman dataset and the final-budget uniform-random forest. Reserve 100 calibration rows from the historical pool before training. Count those labels separately from 100 training labels and the existing validation set. Reuse the same calibration and evaluation rows across training seeds. Freeze the 90% level, one-based finite-sample rank, inclusive endpoints and the x1 threshold of 0.5 before evaluation. Report hits, denominator and full width together. [Protocol and measured results](v2/m14-friedman-intervals.md)
+
+## M14 fresh-data confirmation
+
+Fix the original predictors and calibration radii for both populations. Evaluate 500 new ordinary Friedman examples and 500 independent examples conditioned on x1 ≥ 0.8, keeping the response and noise mechanism fixed. Report counts by training seed because all three forests share each evaluation sample.
