@@ -85,3 +85,20 @@ For an existing installation, stop old writers before copying the ledger. Repeat
 For a standalone CLI run, explicitly set `SIMPILOT_LOCAL_LEDGER=/absolute/path/to/inspections.sqlite` on that invocation. Its manifest records local audit scope. Its prior history covers only that file. Import the file later with `python -m simpilot.audit --import-sqlite /absolute/path/to/inspections.sqlite` using your shared PostgreSQL settings. Repeating the import preserves the same event identity. Workers always use the shared database.
 
 Run `python manage.py find_orphans` against the worker's database and storage directory to list published bundle names without a successful registered attempt. This read-only command waits for in-flight publication transactions and leaves the files available for investigation.
+
+### M16 manual observation protocol
+
+After migrating the workbench PostgreSQL database, an operator or local provider process can use the following commands. The provider accepts a signed integer sample and supplies an integer response. Charges and estimates use label units. A trajectory owns its budget and requests; request keys must be globally unique. Use one key across process or model retries.
+
+```bash
+python manage.py observation budget demo 3
+python manage.py observation reserve demo demo-7 7 --estimate 2
+python manage.py observation submit demo demo-7
+python manage.py observation lost demo demo-7
+python manage.py observation deliver demo demo-7 completed 2 --value 48
+python manage.py observation status demo demo-7
+```
+
+Submission records pending work. An operator supplies the provider outcome through `deliver`. After a lost reply the reservation remains held and the charge is unknown. Use `acknowledge` if the provider confirms the request is still pending. Duplicate deliveries must agree with the original immutable receipt. To purchase a fresh repeat, reserve a new key with a new `--replicate` number after the preceding request settles.
+
+Use `cancel` to request cancellation. An unsubmitted reservation releases immediately with a zero charge. For submitted work, report the actual terminal outcome and charge, e.g. `deliver demo demo-7 cancelled 1` or `deliver demo demo-7 failed 2`. Late measurements after cancellation remain in their original receipt and are withheld from the trajectory. An actual charge above its estimate is recorded in full and stops new reservations on that budget. The protocol is a local CLI for manual or scripted providers. A network instrument would need its own transport and reconciliation adapter.

@@ -83,3 +83,31 @@ class Upload(Entity):
     preview = models.JSONField()
     rows = models.PositiveIntegerField()
     provenance = models.CharField(max_length=500, blank=True)
+
+
+class ObservationBudget(Entity):
+    trajectory = models.CharField(max_length=128, unique=True)
+    label_limit = models.PositiveIntegerField()
+
+
+class ObservationRequest(Entity):
+    budget = models.ForeignKey(ObservationBudget, null=True, on_delete=models.PROTECT)
+    replicate = models.PositiveIntegerField(default=1)
+    estimate = models.PositiveIntegerField(default=1)
+    state = models.CharField(max_length=20, default="reserved")
+    cancel_requested = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["budget", "sample", "replicate"],
+                                                name="unique_measurement_replicate")]
+
+    request_key = models.CharField(max_length=128, unique=True)
+    sample = models.IntegerField()
+    settled = models.BooleanField(default=False)
+
+
+class SyntheticReceipt(Entity):
+    request = models.OneToOneField(ObservationRequest, on_delete=models.PROTECT)
+    outcome = models.CharField(max_length=12, default="completed")
+    value = models.BigIntegerField(null=True)
+    label_units = models.PositiveIntegerField(default=1)

@@ -339,3 +339,15 @@ The disposable engine run passed all 54 tests and the CLI smoke reproduction.
 The standalone CLI can explicitly record local-only inspection history and import it into PostgreSQL once per event. The worker and results endpoints use a common local artifact store. A simulated database registration failure after the filesystem rename left an identifiable orphan bundle, a failed attempt with zero registered artifacts, and one durable shared inspection. The results endpoint returned incomplete status.
 
 Ran `bash scripts/ci-postgres.sh engine` (54 engine tests and CLI reproduction passed) and `bash scripts/ci-postgres.sh` (offline synthetic final and repeat-import checks, 10 PostgreSQL tests, system and migration checks passed). A read-only count on the project database confirmed zero concrete final inspections. [Operating instructions](workbench.md#offline-cli-and-unregistered-bundles)
+
+## M16 started — synthetic observation retries
+
+The local PostgreSQL adapter accepts a stable request key and an integer sample. Its synthetic measurement squares the sample and records one label unit per receipt. With a migrated workbench database, repeat `python manage.py observe_synthetic trial-7 7` to retrieve the original receipt. Use a new key for an intentional new measurement.
+
+Ran `bash scripts/ci-postgres.sh` on a disposable PostgreSQL cluster. All 12 tests passed. A lost-response test committed the provider charge, interrupted delivery, reconnected, retried twice and recovered 49 with one total label unit. Two concurrent submissions also shared one receipt. A different sample under the same key was rejected. A read-only count showed zero concrete final inspections. External provider integration, reservations, delayed responses and cancellation remain later M16 work.
+
+## M16 complete — durable observation requests and measured costs
+
+The manual provider CLI supports reservations, pending work, lost replies, cancellation, terminal delivery and reconciliation. The local demo reserved two of three units, reported an unknown charge while unresolved, then accepted the value 48 and a charge of two. Repeating delivery returned the same receipt, with two spent and one available.
+
+Ran `bash scripts/ci-postgres.sh` (15 tests, migration and system checks passed) and `bash scripts/ci-postgres.sh engine` (54 tests plus successful CLI replay). Tests exercised reconnects, simultaneous submissions, explicit new replicates, delayed and late responses, charged cancellations and failures, immutable receipts, scope isolation and budget overruns. Applied migrations 0005 and 0006 to the project database. A read-only count confirmed zero concrete final inspections. [Commands and operational scope](workbench.md#m16-manual-observation-protocol)

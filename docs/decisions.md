@@ -107,3 +107,7 @@ Fix the original predictors and calibration radii for both populations. Evaluate
 ## M15 authoritative inspection history
 
 Use one PostgreSQL transaction to lock the dataset, read prior inspections and append an event before test evaluation. A database failure stops the run before scoring. The worker's attempt-linked event remains a publication detail. The shared ledger is the history used by both entry points. Import historical SQLite records explicitly at cutover.
+
+## M16 observation identity and costs
+
+Scope the first asynchronous adapter to integer measurements and label-unit costs. Reserve under a PostgreSQL trajectory lock. A stable request key identifies retries; sample and replicate together identify a measurement within a trajectory. Determine spending from immutable provider receipts. Reconciliation may be repeated after interruption. Hide values after cancellation, retain actual charges and freeze new reservations after an estimate overrun. Fixed-label experiment replay continues to use its existing oracle.
