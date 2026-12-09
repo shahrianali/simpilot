@@ -1,0 +1,9 @@
+{% extends "workbench/base.html" %}
+{% block title %}Workspaces{% endblock %}
+{% block content %}
+<h1>Your workspaces</h1>
+<p>Open a workspace to see its experiments. Owners manage data and submissions. Viewers can read development results.</p>
+<ul>{% for space in spaces %}<li><a href="{% url 'workspace_detail' space.pk %}">{{ space.name }}</a></li>{% empty %}<li>No workspaces yet.</li>{% endfor %}</ul>
+<section><h2>Create a workspace</h2><form method="post">{% csrf_token %}{{ form.as_p }}<button>Create</button></form></section>
+<form method="post" action="{% url 'workspace_logout' %}">{% csrf_token %}<button>Sign out</button></form>
+{% endblock %}

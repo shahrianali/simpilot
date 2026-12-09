@@ -58,3 +58,13 @@ class DisagreementTests(unittest.TestCase):
         for trees in ([], [Mock()]):
             with self.assertRaisesRegex(ValueError, "two trees"):
                 forest_disagreement_batch(candidates, SimpleNamespace(estimators_=trees), 1)
+
+    def test_chunked_scores_match_full_pool_including_singleton_tail(self):
+        candidates = {i: [float(i % 37), float(i % 11)] for i in range(2049)}
+        _, forest = fit([(candidates[i], np.sin(i)) for i in range(60)], 11)
+        matrix = np.array(list(candidates.values()))
+        variance = np.stack([t.predict(matrix) for t in forest.estimators_]).var(axis=0, ddof=1)
+        order = sorted(candidates, key=lambda i: (-variance[i], i))
+        actual = forest_disagreement_batch(candidates, forest, len(candidates))
+        self.assertEqual(list(actual), order)
+        np.testing.assert_array_equal(list(actual.values()), np.sqrt(variance[order]))

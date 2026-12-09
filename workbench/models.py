@@ -1,5 +1,6 @@
 import uuid
 
+from django.conf import settings
 from django.db import models
 
 
@@ -12,23 +13,38 @@ class Entity(models.Model):
 
 
 class DatasetVersion(Entity):
-    identity = models.CharField(max_length=64, unique=True)
+    workspace = models.ForeignKey("Workspace", null=True, on_delete=models.PROTECT)
+    identity = models.CharField(max_length=64)
     metadata = models.JSONField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["workspace", "identity"], nulls_distinct=False,
+                                               name="ws_datasetversion_identity")]
 
 
 class ExperimentSpec(Entity):
+    workspace = models.ForeignKey("Workspace", null=True, on_delete=models.PROTECT)
     dataset = models.ForeignKey(DatasetVersion, on_delete=models.PROTECT)
-    sha256 = models.CharField(max_length=64, unique=True)
+    sha256 = models.CharField(max_length=64)
     config = models.JSONField()
     scientific_spec = models.JSONField()
     split = models.JSONField()
     prior_inspections = models.JSONField()
 
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["workspace", "sha256"], nulls_distinct=False,
+                                               name="ws_experimentspec_sha256")]
+
 
 class Run(Entity):
+    workspace = models.ForeignKey("Workspace", null=True, on_delete=models.PROTECT)
     spec = models.ForeignKey(ExperimentSpec, on_delete=models.PROTECT)
     mode = models.CharField(max_length=16)
-    submission_key = models.CharField(max_length=128, unique=True)
+    submission_key = models.CharField(max_length=128)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["workspace", "submission_key"], nulls_distinct=False,
+                                               name="ws_run_submission_key")]
 
 
 class RunAttempt(Entity):
@@ -47,6 +63,7 @@ class RunAttempt(Entity):
 
     class Meta:
         unique_together = [("run", "number")]
+
 
 
 class MetricPoint(models.Model):
@@ -77,6 +94,7 @@ class EvaluationAudit(models.Model):
 
 
 class Upload(Entity):
+    workspace = models.ForeignKey("Workspace", null=True, on_delete=models.PROTECT)
     filename = models.CharField(max_length=255)
     sha256 = models.CharField(max_length=64)
     headers = models.JSONField()
@@ -111,3 +129,11 @@ class SyntheticReceipt(Entity):
     outcome = models.CharField(max_length=12, default="completed")
     value = models.BigIntegerField(null=True)
     label_units = models.PositiveIntegerField(default=1)
+
+
+class Workspace(Entity):
+    name = models.CharField(max_length=120)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+                              related_name="owned_workspaces")
+    viewers = models.ManyToManyField(settings.AUTH_USER_MODEL, related_name="shared_workspaces",
+                                     blank=True)

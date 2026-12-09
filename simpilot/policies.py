@@ -28,9 +28,15 @@ def forest_disagreement_batch(candidates, forest, batch_size, state=None):
     trees = getattr(forest, "estimators_", ())
     if len(trees) < 2:
         raise ValueError("disagreement requires a fitted forest with at least two trees")
-    inputs = np.asarray(encode([candidates[rid] for rid in ids], state))
-    predictions = np.stack([tree.predict(inputs) for tree in trees])
-    variance = predictions.var(axis=0, ddof=1)
+    variance = np.empty(len(ids))
+    for start in range(0, len(ids), 1024):
+        chunk = ids[start:start + 1024]
+        # A singleton trailing column invokes NumPy's contiguous reduction.
+        # Keep the strided tree-axis reduction used by the full candidate matrix.
+        rows = chunk * 2 if len(chunk) == 1 and len(ids) > 1 else chunk
+        inputs = np.asarray(encode([candidates[rid] for rid in rows], state))
+        predictions = np.stack([tree.predict(inputs) for tree in trees])
+        variance[start:start + len(chunk)] = predictions.var(axis=0, ddof=1)[:len(chunk)]
     if not np.isfinite(variance).all():
         raise ValueError("nonfinite disagreement variance")
     order = sorted(range(len(ids)), key=lambda i: (-variance[i], ids[i]))

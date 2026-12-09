@@ -389,3 +389,113 @@ env 'PATH=/home/ali/active learning/.venv/bin:/usr/local/bin:/usr/bin:/bin' OPEN
 ```
 
 The replay produced 120 policy summaries. A separate read-only comparison matched every scientific trajectory field, checked 18,383 held-out receipts and independently reconstructed all 360 final latent errors. All four focused tests, all 58 engine tests and the CLI reproduction passed. A read-only count on the shared project PostgreSQL ledger returned zero concrete final inspections.
+
+## M18 started — validated heat simulation
+
+Ran `.venv/bin/python -m simpilot.multifidelity --out artifacts/m18-heat/result.json`. Maximum absolute differences from the analytical temperature were 0.011091 (low) and 0.002581 (high). Each allocation used 65,536 grid-point updates. Mean absolute error against held-out high-fidelity temperatures was 0.001480 for 64 low runs, 0.004396 for eight high runs, and 0.000545 for 32 low plus four paired high runs. The low simulations provided coverage across diffusivity values and the four high simulations corrected their bias. Costs measure solver work in this synthetic problem. Runtime savings and adaptive allocation remain untested.
+
+Repeated the command with output path `artifacts/m18-heat/replay.json`. The two JSON files matched byte for byte with `cmp`. Ran `.venv/bin/python -m unittest discover -s tests -p test_multifidelity.py` to check grouping, matched charges and scores. The project PostgreSQL ledger returned zero concrete final inspections.
+
+## M18 adaptive fine-run comparison
+
+Both mixed allocations spent 65,536 grid-point updates and used identical coarse observations and 78 held-out fine targets. Fixed fine design IDs were 0, 854, 1792 and 2646. The sequential rule chose 0, 2646, 1280 and 598 in purchase order. Mean absolute error fell from 0.0005450834 to 0.0003978093 (27.0%) on this deterministic heat problem. The comparison measures the combined placement rule, including the midpoint initialization.
+
+Ran `.venv/bin/python -m simpilot.multifidelity --out artifacts/m18-adaptive/result.json` and repeated with `artifacts/m18-adaptive/replay.json`. Both files matched with `cmp`. Compared all three original allocations, evaluation IDs and targets against the archived M18 result and matched them exactly. Ran `.venv/bin/python -m unittest discover -s tests -p test_multifidelity.py` (two tests passed). The project ledger recorded zero concrete final inspections.
+
+## M18 closed — coarse-signal stress tests
+
+All four allocations used 65,536 observed training updates and the same 78 fine evaluation designs. Results below are dimensionless mean absolute errors.
+
+| Coarse readout | Coarse only | Fine only | Fixed mixed | Adaptive mixed |
+| --- | ---: | ---: | ---: | ---: |
+| Original | 0.001480 | 0.004396 | 0.000545 | 0.000398 |
+| Constant +0.1 bias | 0.100614 | 0.004396 | 0.000545 | 0.000398 |
+| Flat zero | 0.246783 | 0.004396 | 0.021334 | 0.018196 |
+
+Ran the following in WSL. An independent artifact check matched the original allocations to the previous adaptive experiment, verified all three sets of targets and checked every training design and charge. Two multi-fidelity tests passed. The project ledger recorded zero concrete final inspections.
+
+```bash
+for signal in original biased flat; do
+  .venv/bin/python -m simpilot.multifidelity --coarse-signal "$signal" --out "artifacts/m18-close/$signal.json"
+done
+.venv/bin/python -m unittest discover -s tests -p test_multifidelity.py
+```
+
+## M19 started — measured CPU batch sizing
+
+Ran the following fresh processes on the same 2,048 synthetic designs. Both completed 16,777,216 grid-point updates with identical ordered output hashes. Batches of 8 took 1.312 s with 30,728 KiB peak RSS. Batches of 128 took 0.157 s with 31,348 KiB peak RSS. These are single local observations. A 1,024-byte workspace was rejected before solving, exited with status 1 and recorded the reason. Two tests passed, including a partial final batch compared byte-for-byte with the scalar reference.
+
+```bash
+for bytes in 16384 262144; do
+  .venv/bin/python -m simpilot.heat_scale --designs 2048 --workspace-bytes "$bytes" --out "artifacts/m19-heat/$bytes.json"
+done
+.venv/bin/python -m simpilot.heat_scale --designs 2048 --workspace-bytes 1024 --out artifacts/m19-heat/rejected.json
+.venv/bin/python -m unittest discover -s tests -p test_heat_scale.py
+```
+
+Next measure peak memory as design count grows at fixed workspace, then test bounded worker concurrency and deterministic outputs.
+
+## M19 complete — bounded CPU execution and concurrent workers
+
+Local WSL, Intel Core i7-12700H. Each heat measurement used a new process pinned to CPU 5 with one BLAS thread, 256 KiB of planned array workspace and 128 designs per batch. The table shows median solve time and the highest whole-process peak RSS across three computed runs per size. Each set of three produced the same SHA-256 digest for its ordered response values.
+
+| Designs | Batches | Grid-point updates | Median seconds | Highest peak RSS (KiB) |
+| ---: | ---: | ---: | ---: | ---: |
+| 2,048 | 16 | 16,777,216 | 0.101 | 31,152 |
+| 8,192 | 64 | 67,108,864 | 0.410 | 31,212 |
+| 32,768 | 256 | 268,435,456 | 1.605 | 31,164 |
+
+All nine admissible runs completed. A separate 1,024-byte request exited unsuccessfully and saved a failure record before solving. Peak RSS includes the Python runtime and NumPy. These measurements cover the heat solver on this host. The forest scorer separately bounds its tree-prediction matrix by chunking candidates. Its exact full-pool comparison covered 2,049 candidates, a final singleton and ties. Input storage and the global ordering still scale with pool size.
+
+Two separate development worker processes ran overlapping attempts against a disposable PostgreSQL queue. Both outputs matched a serial worker byte-for-byte for acquisitions, predictions and metrics. The capacity test exercised a third waiting attempt and exclusive final scheduling. A read-only count on the project ledger returned zero concrete final inspections.
+
+Commands executed from the WSL repository (fresh paths required on rerun):
+
+```bash
+export OPENBLAS_NUM_THREADS=1
+for n in 2048 8192 32768; do
+  for rep in 1 2 3; do
+    taskset -c 5 .venv/bin/python -m simpilot.heat_scale --designs "$n" --workspace-bytes 262144 --out "artifacts/m19-closure/$n-$rep.json"
+  done
+done
+.venv/bin/python -m simpilot.heat_scale --designs 32768 --workspace-bytes 262144 --plan-only --out artifacts/m19-closure/plan.json
+.venv/bin/python -m simpilot.heat_scale --designs 32768 --workspace-bytes 1024 --out artifacts/m19-closure/failure.json
+.venv/bin/python -m unittest discover -s tests -p test_disagreement.py
+.venv/bin/python manage.py enqueue_run --config examples/runner-smoke.json --plan-only
+.venv/bin/python manage.py enqueue_run --config examples/runner-smoke.json --plan-only --mode final
+export PATH="$PWD/.venv/bin:$PATH"
+taskset -c 4 bash scripts/ci-postgres.sh engine
+taskset -c 2,3 bash scripts/ci-postgres.sh
+```
+
+The smoke preview counted two trajectories, six development fits, four acquisition batches and 28 logical labels. Previewing final mode added six reconstruction fits. [Worker configuration](workbench.md#m19-local-cpu-workers)
+
+Final regression run passed all 63 engine tests, CLI validation and replay, all 17 PostgreSQL/workbench tests, and Django system and migration checks. All four focused disagreement checks passed.
+
+## M20 started — authenticated workspace directory
+
+The workbench now supports sign-in, workspace creation, owner-managed viewer access and revocation. An unrelated account cannot list or open a private directory entry. Existing uploads and runs still belong to the legacy local workflow. Next, scope uploaded dataset metadata, previews and stored bytes to workspaces, including checks on the existing routes.
+
+Ran `OPENBLAS_NUM_THREADS=1 taskset -c 2,3 bash scripts/ci-postgres.sh` with the project virtual environment. All 19 PostgreSQL/workbench tests passed. The two workspace tests exercised password sign-in, sign-out, CSRF, creator ownership, visibility, owner-only membership changes, repeated grants and revocation. Applied `python manage.py migrate --noinput` to the project PostgreSQL database. `python manage.py makemigrations --check --dry-run` found no pending model changes. A read-only count returned zero concrete final inspections. [Local workspace setup](workbench.md#m20-local-workspace-directory)
+
+## M20 complete — local collaborative workbench
+
+Workspace owners can submit and share development results. Isolation now covers upload storage, dataset versions, specifications, run keys, attempts, results and evidence downloads. Owners have a bounded manual-observation budget. Viewer revocation applies to previously issued URLs and sessions. The local HTTP exercise signed in both roles, opened a workspace, fetched results, downloaded a verified ZIP and confirmed that revocation denied the next download. Public infrastructure and paid providers were outside this run. [Operating instructions and quotas](workbench.md#collaborative-workbench)
+
+Ran `OPENBLAS_NUM_THREADS=1 taskset -c 2,3 bash scripts/ci-postgres.sh` with the project environment. All 21 PostgreSQL/workbench tests passed, including live HTTP, duplicate content in separate private stores, scoped idempotency, upload and attempt quotas, viewer restrictions, owner-only observation reservations, and export checks against a fixture credential. The first HTTP fixture run failed before login because the Django test server had no static URL. The corrected test and full suite passed. Applied migration 0008 using `python manage.py migrate --noinput` on the project database. Three legacy runs, four uploads and two specifications remained in their original scope. Migration checks found no pending changes and the concrete inspection ledger count was zero.
+
+## M21 started — one-day bike-rental forecast
+
+Fit 351 daily training examples through 2011-12-31. Predicted 366 consecutive days in 2012, using each previous day's observed count when it became available. Validation MAE was 838.33 rentals/day for the three-lag regression and 1,110.40 for the same-weekday baseline. This is one chronological validation year. The local dataset hash was `a6bcf826782d3c0fbfdcbeead17cd0884185a0dafe8ff10cd48a874ee7ba18be`.
+
+Executed in the WSL project environment:
+
+```bash
+.venv/bin/python -m simpilot.forecast --csv datasets/bike+sharing+dataset/day.csv --out artifacts/m21-bike/daily.json
+.venv/bin/python -m simpilot.forecast --csv datasets/bike+sharing+dataset/day.csv --out artifacts/m21-bike/replay.json
+cmp artifacts/m21-bike/{daily,replay}.json
+.venv/bin/python -m unittest discover -s tests -p test_forecast.py
+OPENBLAS_NUM_THREADS=1 taskset -c 4 bash scripts/ci-postgres.sh engine
+```
+
+Replay matched byte for byte. Independently checked the origin, target date, count and weekly baseline for every prediction and recomputed both MAEs. Two focused forecast tests passed, covering unavailable future observations and missing dates. All 65 engine tests and the CLI replay passed. Next evaluate the frozen forecasts by season to identify periods where the weekly baseline was stronger.

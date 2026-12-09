@@ -1,5 +1,6 @@
 from django.urls import path
-from . import web, results
+from django.contrib.auth.views import LoginView, LogoutView
+from . import web, results, workspaces
 
 urlpatterns = [path("",web.home,name="home"), path("experiments/<uuid:pk>/",web.spec_page,name="spec")]
 for prefix, alias in [("", ""),("api/", "api_")]:
@@ -12,3 +13,13 @@ for prefix, alias in [("", ""),("api/", "api_")]:
         urlpatterns.append(path(prefix+route,view,name=alias+name))
     for action in ("cancel","retry","recover"):
         urlpatterns.append(path(prefix+"runs/<uuid:pk>/"+action+"/",web.action,{"action":action},name=alias+action))
+
+urlpatterns += [
+    path("workspaces/login/", LoginView.as_view(template_name="workbench/login.html"), name="workspace_login"),
+    path("workspaces/logout/", LogoutView.as_view(), name="workspace_logout"),
+    path("workspaces/", workspaces.directory, name="workspaces"),
+    path("workspaces/<uuid:pk>/", workspaces.detail, name="workspace_detail"),
+    path("workspaces/<uuid:pk>/observations/", workspaces.request_observation, name="workspace_observation"),
+    path("workspaces/<uuid:pk>/enter/", workspaces.enter, name="workspace_enter"),
+    path("workspaces/<uuid:pk>/access/", workspaces.access, name="workspace_access"),
+]

@@ -89,9 +89,17 @@ def export(request,pk):
     out = SpooledTemporaryFile(max_size=4*1024**2)
     try:
         with zipfile.ZipFile(out,"w",compression=zipfile.ZIP_DEFLATED) as archive:
-            for name in a.manifest["files"]:
+            files = a.manifest["files"]
+            if request.workspace:
+                # Shared evidence contains scientific outputs and their checksums only.
+                allowed = {"predictions.csv", "metrics.csv", "acquisitions.jsonl",
+                           "experiment_spec.json", "split.json", "frozen_histories.json",
+                           "validation_summary.csv", "validation_learning_curves.png",
+                           "test_summary.csv", "test_learning_curves.png"}
+                files = {name: ref for name, ref in files.items() if name in allowed}
+            for name in files:
                 archive.write(file_for(a,name),name)
-            archive.writestr("artifact_manifest.json",json.dumps(a.manifest,indent=2))
+            archive.writestr("artifact_manifest.json",json.dumps(dict(status="complete", mode=a.run.mode, files=files),indent=2))
         out.seek(0)
         return FileResponse(out,as_attachment=True,filename=f"simpilot-{a.pk}.zip")
     except Exception:

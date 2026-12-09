@@ -102,3 +102,25 @@ python manage.py observation status demo demo-7
 Submission records pending work. An operator supplies the provider outcome through `deliver`. After a lost reply the reservation remains held and the charge is unknown. Use `acknowledge` if the provider confirms the request is still pending. Duplicate deliveries must agree with the original immutable receipt. To purchase a fresh repeat, reserve a new key with a new `--replicate` number after the preceding request settles.
 
 Use `cancel` to request cancellation. An unsubmitted reservation releases immediately with a zero charge. For submitted work, report the actual terminal outcome and charge, e.g. `deliver demo demo-7 cancelled 1` or `deliver demo demo-7 failed 2`. Late measurements after cancellation remain in their original receipt and are withheld from the trajectory. An actual charge above its estimate is recorded in full and stops new reservations on that budget. The protocol is a local CLI for manual or scripted providers. A network instrument would need its own transport and reconciliation adapter.
+
+## M19 local CPU workers
+
+Preview CPU work on a paired configuration with `python manage.py enqueue_run --config examples/runner-smoke.json --plan-only`. Add `--mode final` to count final refits. Previewing reads the configuration and leaves the queue and inspection history untouched. Dataset and pool validation happen at submission.
+
+To enable two simultaneous development attempts, start two separate `python manage.py run_next --watch` processes, each with `SIMPILOT_WORKER_SLOTS=2` and the same database and artifact store. Every worker on that queue should use the same setting. Leave the variable unset for the original single-slot behavior. A queued final attempt waits for current work to finish and runs alone. For an alternate shared local store, set `SIMPILOT_STORE` to the same absolute path for both workers and the web process.
+
+## M20 local workspace directory
+
+Apply migrations with `python manage.py migrate` using the project's PostgreSQL settings. Create your first local account with `python manage.py createsuperuser` and enter its password at the prompt. Any active signed-in account can create a workspace. Provision another local account before sharing with it. For sessions that survive restarts or span web processes, supply the same persistent `DJANGO_SECRET_KEY` through the local environment.
+
+Open **Workspaces** in the workbench navigation, sign in, and create a named workspace. The owner can grant or revoke a viewer's access by username. Viewers can see the workspace name and its owner. Select **Open workbench** to enter a workspace. Sign-in is required for collaborative access.
+
+### Collaborative workbench
+
+Set `SIMPILOT_WORKSPACE_REQUIRED=1` on the web process to require authentication and workspace selection on experiment pages and APIs. Use the same PostgreSQL database and private artifact store for the worker. Keep the store outside web-server static/media roots. The original loopback single-user mode defaults to legacy records for anonymous clients. Existing records stay in that legacy scope. Workspace members select their scope through the directory and their session. Membership is checked again on every scoped request.
+
+Owners can upload data, freeze specifications, queue or retry runs, manage viewers, and request manual measurements. Viewers can open development runs and download checksummed scientific evidence. Raw dataset previews, final runs and writes require ownership. Each workspace admits 20 uploads, 50 total attempts (including retries), and 100 reserved/spent manual label units. Submission retries with the same key recover the original attempt even at the quota. Upload storage and dataset/spec/run uniqueness are scoped by workspace. Workspace ZIPs include explicitly selected scientific files with checksums. Runtime manifests, filesystem configuration and session data are excluded.
+
+For a manual observation, an authenticated owner sends a CSRF-protected POST to `/workspaces/<workspace-id>/observations/` with `key`, integer `sample`, and optional `replicate` (default 1). The response includes the workspace trajectory, scoped request key and remaining budget. An operator uses those returned identifiers with the existing manual delivery/reconciliation command. This adapter does not contact a paid provider.
+
+The local HTTP test uses a real listening Django server and separate owner/viewer sessions. Public hosting, TLS configuration and third-party billing have not been tested.

@@ -59,6 +59,47 @@ class QueueTests(TransactionTestCase):
         with self.assertRaises(DatabaseError),transaction.atomic():
             type(attempt.run.spec).objects.filter(pk=attempt.run.spec_id).update(config={})
 
+    def test_two_worker_processes_match_serial_development(self):
+        import os
+        import subprocess
+        import sys
+
+        reference = enqueue(self.config, "development", "serial")
+        run_claimed(claim())
+        attempts = [enqueue(self.config, "development", key) for key in ("first", "second")]
+        env = dict(os.environ, PGDATABASE=connection.settings_dict["NAME"],
+                   SIMPILOT_STORE=str(self.store), SIMPILOT_WORKER_SLOTS="2")
+        def run_one():
+            return subprocess.run([sys.executable, "manage.py", "run_next"], env=env,
+                                  capture_output=True, text=True, timeout=90, check=True)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            jobs = [pool.submit(run_one) for _ in attempts]
+            for job in jobs:
+                job.result()
+        for attempt in attempts:
+            attempt.refresh_from_db()
+            self.assertEqual(attempt.state, "succeeded")
+            for name in ("acquisitions.jsonl", "predictions.csv", "metrics.csv"):
+                root = self.store / "attempts"
+                self.assertEqual((root / str(reference.pk) / name).read_bytes(),
+                                 (root / str(attempt.pk) / name).read_bytes())
+        self.assertLess(max(a.started for a in attempts), min(a.finished for a in attempts))
+
+    def test_two_slots_and_exclusive_final(self):
+        with self.settings(WORKER_SLOTS=2):
+            for key in ("a", "b", "c"):
+                enqueue(self.config, "development", key)
+            enqueue(self.config, "final", "exclusive")
+            enqueue(self.config, "development", "after")
+            a, b = claim(), claim()
+            self.assertIsNone(claim())
+            RunAttempt.objects.filter(pk=a.pk).update(state="succeeded")
+            c = claim()
+            self.assertIsNone(claim())
+            RunAttempt.objects.filter(pk__in=[b.pk, c.pk]).update(state="succeeded")
+            self.assertEqual(claim().run.mode, "final")
+            self.assertIsNone(claim())
+
     def test_cli_and_worker_share_final_history(self):
         import json
         import os

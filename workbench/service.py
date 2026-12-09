@@ -23,11 +23,17 @@ from .storage import ArtifactStore
 from .models import Artifact, DatasetVersion, EvaluationAudit, ExperimentSpec, MetricPoint, Run, RunAttempt
 
 
-def snapshot_csv(dataset):
+def dataset_directory(workspace=None):
+    if workspace is None:
+        return settings.STORE / "datasets"
+    return settings.STORE / "workspaces" / str(workspace.pk) / "datasets"
+
+
+def snapshot_csv(dataset, workspace=None):
     raw = source(dataset)
     if len(raw) > 10 * 1024**2:
         raise ValueError("CSV exceeds 10 MiB")
-    directory = settings.STORE / "datasets"
+    directory = dataset_directory(workspace)
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / (hashlib.sha256(raw).hexdigest()+".csv")
     with NamedTemporaryFile(dir=directory) as tmp:
@@ -48,12 +54,12 @@ class Cancelled(Exception):
     pass
 
 
-def freeze_spec(config):
+def freeze_spec(config, workspace=None):
     cfg = copy.deepcopy(config)
     validate_dataset_contract(cfg)
     dataset = cfg["dataset"]
     if dataset["source"] == "csv":
-        snapshot_csv(dataset)
+        snapshot_csv(dataset, workspace)
     _, groups, metadata = ingest(dataset, cfg["columns"], cfg.get("dataset_contract"))
     dataset["expected_sha256"] = metadata["source_sha256"]
     budget = cfg["budget"]
@@ -67,8 +73,8 @@ def freeze_spec(config):
     scientific = scientific_spec(cfg, dict(dataset_version=identity,split_sha256=split_hash))
     prior = prior_inspections(identity, connection.settings_dict)
     with transaction.atomic():
-        version,_ = DatasetVersion.objects.get_or_create(identity=identity,defaults={"metadata":metadata})
-        spec,_ = ExperimentSpec.objects.get_or_create(sha256=digest(scientific), defaults=dict(
+        version,_ = DatasetVersion.objects.get_or_create(workspace=workspace, identity=identity,defaults={"metadata":metadata})
+        spec,_ = ExperimentSpec.objects.get_or_create(workspace=workspace, sha256=digest(scientific), defaults=dict(
             dataset=version, config=cfg, scientific_spec=scientific, split=parts, prior_inspections=prior))
     return spec
 
@@ -81,7 +87,7 @@ def submit(spec, mode, key):
     if mode not in ("development", "final") or not isinstance(key,str) or not 1<=len(key)<=128:
         raise ValueError("valid evaluation mode and submission key required")
     with transaction.atomic():
-        run,created = Run.objects.get_or_create(submission_key=key,defaults=dict(spec=spec,mode=mode))
+        run,created = Run.objects.get_or_create(workspace_id=spec.workspace_id, submission_key=key,defaults=dict(spec=spec,mode=mode))
         if run.spec_id!=spec.pk or run.mode!=mode:
             raise Conflict("submission key already used for a different spec or mode")
         if created:
@@ -91,12 +97,15 @@ def submit(spec, mode, key):
 
 @transaction.atomic
 def claim():
-    # Serialize the short claim operation across processes for this single-runner queue.
+    # Serialize the short claim operation across processes so two claimers cannot take the last slot.
     with connection.cursor() as cursor:
         cursor.execute("SELECT pg_advisory_xact_lock(81436520)")
-    if RunAttempt.objects.filter(state="running").exists():
+    active = RunAttempt.objects.filter(state="running")
+    if active.count() >= settings.WORKER_SLOTS or active.filter(run__mode="final").exists():
         return None
     attempt = RunAttempt.objects.select_for_update(skip_locked=True).filter(state="queued").order_by("created","id").first()
+    if attempt and attempt.run.mode == "final" and active.exists():
+        return None
     if attempt:
         attempt.state = "running"
         attempt.started = timezone.now()

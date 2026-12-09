@@ -115,3 +115,35 @@ Scope the first asynchronous adapter to integer measurements and label-unit cost
 ## M17 synthetic confirmation
 
 Freeze the fixed repeat schedule on quadratic development runs. Use fresh kink and bump functions and seeds for confirmation. Pair all policies by initial sites, addressed observations, exact charged budget and downstream predictor. Report latent error separately from error against a fresh noisy response. Use a known instrument profile for the primary comparison and deliberately violate the assumptions in separate stress tests. Restrict conclusions to simulated costs and the tested functions. [Protocol and outcomes](v2/m17-new-versus-repeat.md)
+
+## M18 heat simulation
+
+Use periodic one-dimensional diffusion with two cosine modes, varying diffusivity from 0.02 to 0.20. Predict temperature at position zero and time 0.4. Validate the explicit finite-difference solver against analytical decay of both modes. An initial 16-node high setting exceeded the 0.01 maximum error tolerance. Refine both grids to 16 and 32 nodes with 64 and 256 time steps. Charge one update per grid point per step. Score training allocations on common held-out high-fidelity designs and exclude this shared evaluation cost from every training budget. The mixed allocation uses linear interpolation of low readings plus an interpolated high-minus-low correction from four paired designs.
+
+## M18 adaptive fine locations
+
+Retain the 32 coarse designs, four fine runs and linear discrepancy correction. Seed the fine measurements at both endpoints and the coarse site nearest the midpoint. For the fourth run, rank intervals by width times the absolute change in observed fine-minus-coarse correction, then buy the coarse site nearest the winning midpoint. Resolve ties toward the smaller design ID. Selection receives only coarse site IDs and purchased corrections. The fixed comparator retains its original four sites.
+
+## M18 closure and M19 first execution benchmark
+
+Keep the heat solver, measured update counts and fine evaluation population fixed. Stress the coarse readout after the solve by adding 0.1 or replacing it with zero. These controlled corruptions test dependence on the cheap signal. The solver validation errors refer to the uncorrupted numerical solutions. The adaptive interval-splitting rule is a project heuristic.
+
+Start M19 on Linux CPU with an explicit row-batch planner for high-fidelity heat responses. Allow eight float64 grid arrays per design when planning temporary workspace, stream ordered output bytes into SHA-256, and measure whole-process peak resident memory separately. The allowance controls batch size and is not an operating-system memory limit.
+
+## M19 CPU execution limits
+
+Separate planning from scientific identity. Count paired development fits and final reconstruction fits before queue submission. Score forest disagreement in blocks of at most 1,024 candidates and retain the original global variance and stable-ID ordering. Keep the existing CSV support limits. Allow an operator to enable two development workers against the same PostgreSQL queue. Claim transactions share an advisory lock, preserve queue order and reserve final attempts exclusively. All worker processes for one queue must use the same slot setting and shared store. The supported default remains one slot.
+
+For the heat benchmark, stream synthetic design IDs in ascending order, report a preflight array allowance, and measure whole-process peak RSS in fresh CPU processes. Wall time and peak memory are machine-specific measurements outside the scientific identity.
+
+## M20 first slice — workspace identity and membership
+
+Use Django accounts and database-backed sessions for the local directory. Each workspace has exactly one owner, set from the authenticated creator, and a set of named viewers. Only the owner can change membership. Grant access to existing accounts by username and evaluate visibility on each request so revocation applies to existing sessions. This migration adds the directory alongside the local single-user workbench. A later migration must explicitly assign ownership before existing uploads or runs can appear inside a workspace.
+
+## M20 collaborative resources
+
+Keep existing rows in their original single-user scope. New workspace uploads have separate on-disk paths even when identical bytes give the same scientific hash. Scope database reuse and submission idempotency by workspace and keep final inspection history authoritative per dataset. Share development evidence through authenticated downloads, recheck membership on every scoped request, and keep final attempts owner-only. Serialize quota checks with workspace row locks. Use the M16 manual provider for owner-authorized measurement reservations. The workspace does not store provider credentials.
+
+## M21 daily rental forecast
+
+Forecast tomorrow's total rentals after today's count has become available. Use consecutive daily records, a fixed first-year training period and rolling one-day-ahead evaluation. Fit one least-squares model using lags 1, 7 and 14, with a nonnegative prediction floor. Compare with the count seven days earlier. Restrict inputs to dated historical totals. The realized weather and the casual/registered components of the target are unavailable to this forecaster.

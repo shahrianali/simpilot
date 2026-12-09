@@ -1,0 +1,14 @@
+{% extends "workbench/base.html" %}
+{% block title %}{{ workspace.name }}{% endblock %}
+{% block content %}
+<h1>{{ workspace.name }}</h1><form method="post" action="{% url 'workspace_enter' workspace.pk %}">{% csrf_token %}<button>Open workbench</button></form><p>Owner · {{ workspace.owner.username }}</p>
+{% if is_owner %}
+<section><h2>Viewers</h2>
+<ul>{% for member in workspace.viewers.all %}<li>{{ member.username }}
+<form method="post" action="{% url 'workspace_access' workspace.pk %}">{% csrf_token %}
+<input type="hidden" name="action" value="revoke"><input type="hidden" name="username" value="{{ member.username }}"><button>Revoke access</button></form></li>{% empty %}<li>No viewers yet.</li>{% endfor %}</ul>
+<form method="post" action="{% url 'workspace_access' workspace.pk %}">{% csrf_token %}
+<input type="hidden" name="action" value="grant"><label>Existing username<input name="username" required></label><button>Grant view access</button></form></section>
+{% else %}<p>You have view access.</p>{% endif %}
+<a href="{% url 'workspaces' %}">Your workspaces</a>
+{% endblock %}
