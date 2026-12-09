@@ -147,3 +147,7 @@ Keep existing rows in their original single-user scope. New workspace uploads ha
 ## M21 daily rental forecast
 
 Forecast tomorrow's total rentals after today's count has become available. Use consecutive daily records, a fixed first-year training period and rolling one-day-ahead evaluation. Fit one least-squares model using lags 1, 7 and 14, with a nonnegative prediction floor. Compare with the count seven days earlier. Restrict inputs to dated historical totals. The realized weather and the casual/registered components of the target are unavailable to this forecaster.
+
+## M21 seasonal comparison
+
+Join saved forecasts to the local bike table by target date and verify the source hash. Use the source season codes and show their actual 2012 dates because the names in the supplied Readme differ from common Northern Hemisphere calendar labels. Compare mean absolute error in rentals per day and count strictly smaller daily errors, reporting exact ties separately. Season is used only for evaluation.

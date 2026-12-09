@@ -499,3 +499,28 @@ OPENBLAS_NUM_THREADS=1 taskset -c 4 bash scripts/ci-postgres.sh engine
 ```
 
 Replay matched byte for byte. Independently checked the origin, target date, count and weekly baseline for every prediction and recomputed both MAEs. Two focused forecast tests passed, covering unavailable future observations and missing dates. All 65 engine tests and the CLI replay passed. Next evaluate the frozen forecasts by season to identify periods where the weekly baseline was stronger.
+
+## M21 complete — seasonal bike-rental forecast comparison
+
+Grouped the 366 saved one-day forecasts by the target date's season in the original bike table. The weekly baseline predicted the count from the same weekday one week earlier. The regression used counts from one, seven and fourteen days earlier. Each model and its forecasts remained fixed throughout this comparison.
+
+| Source season and 2012 dates | Days | Weekly mean absolute error | Regression mean absolute error | Days weekly was closer |
+| --- | ---: | ---: | ---: | ---: |
+| 1 · Jan 1–Mar 20 and Dec 21–31 | 91 | 1,097.27 | 788.41 | 34 |
+| 2 · Mar 21–Jun 20 | 92 | 1,234.82 | 958.48 | 36 |
+| 3 · Jun 21–Sep 22 | 94 | 818.46 | 774.40 | 46 |
+| 4 · Sep 23–Dec 20 | 89 | 1,303.54 | 832.70 | 32 |
+| Whole validation year | 366 | 1,110.40 | 838.33 | 148 |
+
+Errors are rentals per day. The weekly rule won on individual days in every season, with zero ties. It came closest over June 21–September 22. For example, on June 23 there were 7,458 rentals. Last week's 7,702 was closer than the regression forecast of 6,187. Over each season as a whole, the regression still had smaller average errors. These results describe the 2012 validation year.
+
+Commands executed in WSL with the project environment:
+
+```bash
+.venv/bin/python -m simpilot.forecast_seasons --forecast artifacts/m21-bike/daily.json --csv datasets/bike+sharing+dataset/day.csv
+cmp artifacts/m21-bike/{daily,replay}.json
+.venv/bin/python -m unittest discover -s tests -p 'test_forecast*.py'
+OPENBLAS_NUM_THREADS=1 taskset -c 4 bash scripts/ci-postgres.sh engine
+```
+
+The two saved forecast files matched byte for byte. An independent SQLite join reproduced all four group sizes, win counts and rounded errors. All four focused tests, all 67 engine tests and the CLI replay passed. The project PostgreSQL ledger returned zero concrete final inspections.
