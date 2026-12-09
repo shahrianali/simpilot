@@ -1,0 +1,102 @@
+{
+  "version": "m22-rank-v1",
+  "contract": {
+    "task": "numeric-regression",
+    "learner": "m12-forest",
+    "objective": "validation-mae",
+    "initial": 20,
+    "batch": 10,
+    "total": 100,
+    "unit_cost": true
+  },
+  "seeds": [
+    11,
+    29,
+    47
+  ],
+  "families": {
+    "friedman": {
+      "metrics_sha256": "db1c1366d2c11779cbbe34d6e5a1fbd7bc25db2fc428ea782bc42f55a88e34d7",
+      "mae": {
+        "random": [
+          2.3848917691578224,
+          2.4293801499659926,
+          2.4799763992165955
+        ],
+        "forest_disagreement": [
+          2.3909118945048227,
+          2.4915416277646516,
+          2.597126839673259
+        ],
+        "disagreement_diversity": [
+          2.52293587859376,
+          2.4601698385885,
+          2.8627978069633198
+        ],
+        "gsx": [
+          2.1368475081974982,
+          2.22138953566669,
+          2.151935109549951
+        ],
+        "igs": [
+          2.3840804968415856,
+          2.3099788557810825,
+          2.3273380156202177
+        ]
+      }
+    },
+    "concrete": {
+      "metrics_sha256": "0c9be40f1e146b49e7770379be626758498a990d6b18b158d3d89e341bc9e466",
+      "mae": {
+        "random": [
+          6.2674245427613675,
+          7.4116031193771095,
+          7.371387300750437
+        ],
+        "forest_disagreement": [
+          8.107181197485094,
+          9.752573249786705,
+          7.7344179101695625
+        ],
+        "disagreement_diversity": [
+          7.357477791928376,
+          8.00271289302839,
+          7.94210591571112
+        ],
+        "gsx": [
+          6.474971249143774,
+          7.043912244224122,
+          7.084822462097696
+        ],
+        "igs": [
+          7.262849932898774,
+          7.127164010524561,
+          7.722770115463632
+        ]
+      }
+    }
+  },
+  "family_ranks": {
+    "friedman": {
+      "random": 3.0,
+      "forest_disagreement": 4.0,
+      "disagreement_diversity": 5.0,
+      "gsx": 1.0,
+      "igs": 2.0
+    },
+    "concrete": {
+      "random": 2.0,
+      "forest_disagreement": 5.0,
+      "disagreement_diversity": 4.0,
+      "gsx": 1.0,
+      "igs": 3.0
+    }
+  },
+  "mean_rank": {
+    "random": 2.5,
+    "forest_disagreement": 4.5,
+    "disagreement_diversity": 4.5,
+    "gsx": 1.0,
+    "igs": 2.5
+  }
+}

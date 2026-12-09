@@ -524,3 +524,11 @@ OPENBLAS_NUM_THREADS=1 taskset -c 4 bash scripts/ci-postgres.sh engine
 ```
 
 The two saved forecast files matched byte for byte. An independent SQLite join reproduced all four group sizes, win counts and rounded errors. All four focused tests, all 67 engine tests and the CLI replay passed. The project PostgreSQL ledger returned zero concrete final inspections.
+
+## M22 complete — final roadmap milestone
+
+The M12 validation evidence recommended GSx for the 100-label numeric forest protocol. At the same budget, random sampling beat that recommendation on average on both fresh engineering families. iGS had the lowest average error on both. The result supports treating cross-family advice as uncertain. [Report, reproduction and all five policy comparisons](v2/m22-recommendation.md)
+
+Ran the recommendation CLI with the tracked rule and contract. Ran the confirmation module twice on CPUs 2 and 3 with one BLAS thread, writing to `artifacts/m22-confirmation` and `artifacts/m22-replay`. Byte comparisons matched the two decision files, both families' training IDs and row-level predictions, and the summaries. Rebuilt the rule from the M12 metrics, checked group separation and the paired 20-row starts, verified 100 distinct pool labels per trajectory, and independently recalculated all 30 final MAEs. A read-only count in the shared PostgreSQL ledger returned zero concrete final inspections.
+
+Ran `.venv/bin/python -m unittest discover -s tests -p test_recommendation.py` (three tests passed), and `OPENBLAS_NUM_THREADS=1 taskset -c 4 bash scripts/ci-postgres.sh engine` in the project virtual environment (70 engine tests and the CLI smoke replay passed).

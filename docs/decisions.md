@@ -151,3 +151,7 @@ Forecast tomorrow's total rentals after today's count has become available. Use 
 ## M21 seasonal comparison
 
 Join saved forecasts to the local bike table by target date and verify the source hash. Use the source season codes and show their actual 2012 dates because the names in the supplied Readme differ from common Northern Hemisphere calendar labels. Compare mean absolute error in rentals per day and count strictly smaller daily errors, reporting exact ties separately. Season is used only for evaluation.
+
+## M22 policy recommendation
+
+Use an equal-family average of within-family validation ranks with the common M12 budget, predictor and seeds. Freeze the rule before evaluating two untouched engineering families. Permit only the supported deployment contract and available policy IDs at decision time. Report paired losses and uncertainty, including cases where random sampling is better. Keep the existing default policy. [M22 evidence](v2/m22-recommendation.md)

@@ -1,0 +1,1 @@
+{"task":"numeric-regression","learner":"m12-forest","objective":"validation-mae","initial":20,"batch":10,"total":100,"unit_cost":true}
