@@ -351,3 +351,41 @@ Ran `bash scripts/ci-postgres.sh` on a disposable PostgreSQL cluster. All 12 tes
 The manual provider CLI supports reservations, pending work, lost replies, cancellation, terminal delivery and reconciliation. The local demo reserved two of three units, reported an unknown charge while unresolved, then accepted the value 48 and a charge of two. Repeating delivery returned the same receipt, with two spent and one available.
 
 Ran `bash scripts/ci-postgres.sh` (15 tests, migration and system checks passed) and `bash scripts/ci-postgres.sh engine` (54 tests plus successful CLI replay). Tests exercised reconnects, simultaneous submissions, explicit new replicates, delayed and late responses, charged cancellations and failures, immutable receipts, scope isolation and budget overruns. Applied migrations 0005 and 0006 to the project database. A read-only count confirmed zero concrete final inspections. [Commands and operational scope](workbench.md#m16-manual-observation-protocol)
+
+## M17 started — controlled new-versus-repeat pilot
+
+Ran `OPENBLAS_NUM_THREADS=1 python -m simpilot.replication --out artifacts/m17-pilot`. Across 48 trajectories the seeds were 11, 29 and 47. Six common initial sites counted toward each 60-unit budget. A quadratic development task chose between one repeat every four or every two subsequent actions. The selected fixed schedule was then applied to a held-out sinusoidal response. The target was the noiseless mean on a uniform evaluation grid. All methods used the same five-term regression basis and noise-weighted fit with an identity prior precision. The adaptive rule maximized the modeled one-step reduction in average prediction variance across pool sites per unit of cost. The policy knew the synthetic instrument's noise profile in advance. Each seed, function, regime, site and replicate keyed an independent Gaussian noise draw; a retry of the same address reproduces its reading.
+
+| Held-out MAE at 60 units | Random new | Coverage new | Uncertainty new | Uncertainty/cost new | Development-selected fixed | Adaptive |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Input-dependent noise, unequal setup costs | 0.19045 | 0.06299 | 0.07077 | 0.06326 | 0.09758 | 0.08736 |
+| Nearly noiseless, equal costs | 0.000262 | 0.000237 | 0.000235 | 0.000235 | 0.000236 | 0.000252 |
+
+The adaptive method averaged 40 repeats in the noisy case and 41 in the nearly noiseless case. It failed the planned near-noiseless check and lost to new-site coverage on both tasks. These results cover a small synthetic benchmark whose regression basis can represent both function families. Further M17 work includes the legacy forest and published replication baselines, noise-model ablations, and assumption-breaking regimes.
+
+The focused unit test passed (receipt identity, cost accounting and an independent least-squares reconstruction). A second benchmark run produced byte-identical trajectories. The pilot has no concrete input or final-test scoring path.
+
+### M17 forest and GP baselines
+
+Ran `OPENBLAS_NUM_THREADS=1 python -m simpilot.replication --out artifacts/m17-baselines`. Added the existing 64-tree disagreement selector restricted to affordable new sites, and a one-step Gaussian-process IMSPE selector over both new and repeat actions. Every acquisition policy used the same downstream predictor. The GP comparator uses unit signal variance, squared-exponential length scale 0.2, known instrument noise and a uniform sum over 101 sites. It maximizes one-step integrated variance reduction among affordable actions. This finite-grid adaptation implements the myopic criterion; the paper also studies continuous optimization and multistep lookahead. [Binois, Huang, Gramacy and Ludkovski](https://arxiv.org/abs/1710.03206)
+
+| Held-out regime | Forest disagreement MAE | GP IMSPE MAE | GP mean repeats | Pilot adaptive MAE | New-site coverage MAE |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Noisy, unequal costs | 0.12376 | 0.09620 | 26.0 | 0.08736 | 0.06299 |
+| Nearly noiseless, equal costs | 0.000326 | 0.000153 | 16.7 | 0.000252 | 0.000237 |
+
+Coverage sampling retained the lowest noisy-case error on this held-out wave. The GP selector gave the lowest nearly noiseless error across the eight policies despite repeating some sites. Three seeds on a single held-out family do not establish which policy generalizes. All 60 trajectories spent 60 units each, and all 48 original trajectories matched the archived pilot. Three focused tests passed, including a direct posterior-refit check of GP selection and an independent tree-variance ranking check. Noise-model ablations and assumption-breaking regimes remain open.
+
+## M17 complete — held-out new-versus-repeat confirmation
+
+Twelve policies spent exactly 60 simulated cost units on each of two held-out functions, five instruments and three seeds. In the primary noisy condition, adaptive allocation beat new-site coverage on the kink (0.07883 versus 0.09595 latent MAE) and lost on the bump (0.29835 versus 0.26988). Under negligible noise it still repeated 38 times out of 60. The broad performance hypothesis was unsupported and the planned repeat-avoidance check failed. [Full report and reproduction instructions](v2/m17-new-versus-repeat.md)
+
+Ran the following commands in the repository's WSL environment.
+
+```bash
+env OPENBLAS_NUM_THREADS=1 .venv/bin/python -m simpilot.replication_confirmation --out artifacts/m17-closure-replay
+.venv/bin/python -m unittest discover -s tests -p test_replication.py
+env 'PATH=/home/ali/active learning/.venv/bin:/usr/local/bin:/usr/bin:/bin' OPENBLAS_NUM_THREADS=1 taskset -c 2 bash scripts/ci-postgres.sh engine
+```
+
+The replay produced 120 policy summaries. A separate read-only comparison matched every scientific trajectory field, checked 18,383 held-out receipts and independently reconstructed all 360 final latent errors. All four focused tests, all 58 engine tests and the CLI reproduction passed. A read-only count on the shared project PostgreSQL ledger returned zero concrete final inspections.

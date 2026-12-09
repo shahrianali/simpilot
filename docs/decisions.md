@@ -111,3 +111,7 @@ Use one PostgreSQL transaction to lock the dataset, read prior inspections and a
 ## M16 observation identity and costs
 
 Scope the first asynchronous adapter to integer measurements and label-unit costs. Reserve under a PostgreSQL trajectory lock. A stable request key identifies retries; sample and replicate together identify a measurement within a trajectory. Determine spending from immutable provider receipts. Reconciliation may be repeated after interruption. Hide values after cancellation, retain actual charges and freeze new reservations after an estimate overrun. Fixed-label experiment replay continues to use its existing oracle.
+
+## M17 synthetic confirmation
+
+Freeze the fixed repeat schedule on quadratic development runs. Use fresh kink and bump functions and seeds for confirmation. Pair all policies by initial sites, addressed observations, exact charged budget and downstream predictor. Report latent error separately from error against a fresh noisy response. Use a known instrument profile for the primary comparison and deliberately violate the assumptions in separate stress tests. Restrict conclusions to simulated costs and the tested functions. [Protocol and outcomes](v2/m17-new-versus-repeat.md)
