@@ -91,3 +91,6 @@ img { display:block; max-width:100% }
 .record { background:var(--sheet); border-block:1px solid var(--line); margin:22px 0; padding:16px clamp(16px,3vw,30px); min-width:0 }
 .record summary { cursor:pointer; color:var(--wine); font-size:1.15em }
 .record[open] summary { padding-bottom:12px; border-bottom:1px solid var(--line) }
+
+.workspace-signout { margin-top:24px }
+.field-note form { margin-top:14px }

@@ -8,6 +8,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q
 from django.http import HttpResponseBadRequest
+from django.urls import reverse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods, require_POST, require_GET
 
@@ -34,7 +35,7 @@ def directory(request):
         workspace.save()
         return redirect("workspace_detail", pk=workspace.pk)
     return render(request, "workbench/workspaces.html", {
-        "form": form, "spaces": visible_to(request.user).order_by("name", "id")
+        "form": form, "user_id": request.user.pk, "spaces": visible_to(request.user).order_by("name", "id")
     })
 
 
@@ -42,9 +43,15 @@ def directory(request):
 @require_GET
 def detail(request, pk):
     workspace = get_object_or_404(visible_to(request.user), pk=pk)
+    return render_detail(request, workspace, shared=request.session.pop(f"workspace-shared-{pk}", None))
+
+
+def render_detail(request, workspace, *, error=None, shared=None):
     return render(request, "workbench/workspace.html", {
-        "workspace": workspace, "is_owner": workspace.owner_id == request.user.pk
-    })
+        "workspace": workspace, "is_owner": workspace.owner_id == request.user.pk,
+        "share_url": request.build_absolute_uri(reverse("workspace_detail", args=[workspace.pk])),
+        "share_error": error, "shared": shared,
+    }, status=400 if error else 200)
 
 
 @login_required
@@ -55,11 +62,14 @@ def access(request, pk):
     if action not in ("grant", "revoke"):
         return HttpResponseBadRequest("Choose grant or revoke.")
     username = request.POST.get("username", "").strip()
-    account = get_object_or_404(get_user_model(), username=username)
+    account = get_user_model().objects.filter(username=username).first()
+    if account is None:
+        return render_detail(request, workspace, error="No account has that username. Check the spelling and try again.")
     if account.pk == request.user.pk:
         return HttpResponseBadRequest("The owner already has access.")
     if action == "grant":
         workspace.viewers.add(account)
+        request.session[f"workspace-shared-{pk}"] = account.username
     else:
         workspace.viewers.remove(account)
     return redirect("workspace_detail", pk=pk)

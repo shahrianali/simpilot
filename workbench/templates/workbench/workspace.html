@@ -1,14 +1,23 @@
 {% extends "workbench/base.html" %}
 {% block title %}{{ workspace.name }}{% endblock %}
 {% block content %}
-<h1>{{ workspace.name }}</h1><form method="post" action="{% url 'workspace_enter' workspace.pk %}">{% csrf_token %}<button>Open workbench</button></form><p>Owner · {{ workspace.owner.username }}</p>
+<h1>{{ workspace.name }}</h1><p>Owner · {{ workspace.owner.username }}</p>
+<div class="field-note"><i>{% if is_owner %}Start with your data{% else %}Open shared results{% endif %}</i>
+<p>{% if is_owner %}Open the workbench to upload a CSV. After the upload, choose the column you want to predict and the columns you can use as clues.{% else %}You have view access. Open the workbench and choose a run under Recent runs to see its results.{% endif %}</p>
+<form method="post" action="{% url 'workspace_enter' workspace.pk %}">{% csrf_token %}<button>Open workbench</button></form></div>
 {% if is_owner %}
-<section><h2>Viewers</h2>
+<section><h2>Share results</h2>
+<p>Enter the person's existing SimPilot username and choose <strong>Grant view access</strong>. They can see all development runs in this workspace and download their results.</p>
+{% if share_error %}<p role="alert">{{ share_error }}</p>{% endif %}
+{% if shared %}<p role="status">View access granted to {{ shared }}.</p>{% endif %}
+<label>Workspace link to send<input readonly value="{{ share_url }}"></label>
+<p>Send this link after granting access. Ask the viewer to sign in, open the workbench, and pick the run you want them to see.</p>
+<h3>People with access</h3>
 <ul>{% for member in workspace.viewers.all %}<li>{{ member.username }}
 <form method="post" action="{% url 'workspace_access' workspace.pk %}">{% csrf_token %}
 <input type="hidden" name="action" value="revoke"><input type="hidden" name="username" value="{{ member.username }}"><button>Revoke access</button></form></li>{% empty %}<li>No viewers yet.</li>{% endfor %}</ul>
 <form method="post" action="{% url 'workspace_access' workspace.pk %}">{% csrf_token %}
 <input type="hidden" name="action" value="grant"><label>Existing username<input name="username" required></label><button>Grant view access</button></form></section>
-{% else %}<p>You have view access.</p>{% endif %}
+{% endif %}
 <a href="{% url 'workspaces' %}">Your workspaces</a>
 {% endblock %}

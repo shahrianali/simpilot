@@ -2,6 +2,6 @@
 {% block title %}Sign in{% endblock %}
 {% block content %}
 <h1>Sign in to workspaces</h1>
-<form method="post">{% csrf_token %}{{ form.as_p }}
-<input type="hidden" name="next" value="{{ next }}"><button>Sign in</button></form>
+<div class="field-note"><i>From sign-in to results</i><p>Open a workspace, upload a CSV, then share the results with someone who has an account.</p></div><section><h2>Use your SimPilot account</h2><p>Enter your username and password. If you need an account, ask the person who runs this site.</p><form method="post">{% csrf_token %}{{ form.as_p }}
+<input type="hidden" name="next" value="{{ next }}"><button>Sign in</button></form></section>
 {% endblock %}

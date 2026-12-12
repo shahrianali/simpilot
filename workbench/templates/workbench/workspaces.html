@@ -2,8 +2,11 @@
 {% block title %}Workspaces{% endblock %}
 {% block content %}
 <h1>Your workspaces</h1>
-<p>Open a workspace to see its experiments. Owners manage data and submissions. Viewers can read development results.</p>
-<ul>{% for space in spaces %}<li><a href="{% url 'workspace_detail' space.pk %}">{{ space.name }}</a></li>{% empty %}<li>No workspaces yet.</li>{% endfor %}</ul>
-<section><h2>Create a workspace</h2><form method="post">{% csrf_token %}{{ form.as_p }}<button>Create</button></form></section>
-<form method="post" action="{% url 'workspace_logout' %}">{% csrf_token %}<button>Sign out</button></form>
+<div class="field-note"><i>Choose where to work</i><p>Create a workspace for your own data, or open one someone has shared with you.</p></div>
+<div class="grid">
+<section><h2>Create a workspace</h2><p>Give it a name that will help you recognize the project later.</p><form method="post">{% csrf_token %}{{ form.as_p }}<button>Create workspace</button></form></section>
+<section><h2>Open an existing workspace</h2>
+<ul>{% for space in spaces %}<li><a href="{% url 'workspace_detail' space.pk %}">{{ space.name }}</a> · {% if space.owner_id == user_id %}Owner{% else %}Viewer{% endif %}</li>{% empty %}<li>Your workspaces will appear here.</li>{% endfor %}</ul></section>
+</div>
+<form class="workspace-signout" method="post" action="{% url 'workspace_logout' %}">{% csrf_token %}<button>Sign out</button></form>
 {% endblock %}
