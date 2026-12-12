@@ -1,1 +1,14 @@
-{% extends "workbench/base.html" %}{% block content %}<a href="{% url 'results' run.pk %}?attempt={{ attempt.pk }}">Policy comparison</a><h1>Experiment report</h1><p><a href="{% url 'results' run.pk %}?attempt={{ attempt.pk }}#next-step">See what to do next with your data</a></p><section><p>Dataset <span class="mono">{{ run.spec.dataset.identity }}</span></p><pre>{{ content }}</pre></section><a class="btn" href="{% url 'export' run.pk %}?attempt={{ attempt.pk }}">Download verified ZIP</a>{% endblock %}
+{% extends "workbench/base.html" %}
+{% block title %}Experiment report{% endblock %}
+{% block content %}
+<h1>Experiment report</h1>
+<div class="field-note"><i>{{ run.mode|capfirst }} · Attempt {{ attempt.number }}</i>
+<p>Predicting <strong>{{ run.spec.config.columns.target }}</strong> with {{ run.spec.config.budget.total }} training answers per method.</p>
+<small>{% if run.mode == "development" %}These results describe the validation rows. The final test was kept separate in this run.{% else %}This run includes the final test evaluation.{% endif %}</small></div>
+<section><h2>Use your results</h2>
+<p>Open the comparison and look at the average miss. Is that small enough for your use? Check a few individual predictions before deciding.</p>
+<div class="actions"><a class="btn" href="{% url 'results' run.pk %}?attempt={{ attempt.pk }}#next-step">See next steps for your data</a><a href="{% url 'results' run.pk %}?attempt={{ attempt.pk }}">View results</a></div></section>
+<section><h2>Keep a copy</h2><p>Choose Download verified ZIP to save the predictions and scores. Open <strong>predictions.csv</strong> in a spreadsheet to compare each guess with the real answer.</p>
+<a class="btn" href="{% url 'export' run.pk %}?attempt={{ attempt.pk }}">Download verified ZIP</a></section>
+<details class="record"><summary>Read the full generated report</summary><p>Dataset identifier <span class="mono">{{ run.spec.dataset.identity }}</span></p><pre>{{ content }}</pre></details>
+{% endblock %}

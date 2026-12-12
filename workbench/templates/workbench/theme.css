@@ -87,3 +87,7 @@ img { display:block; max-width:100% }
 .field-note p { margin:5px 0; font-size:clamp(20px,3vw,26px); line-height:1.25 }
 .field-note strong { font-size:1.4em; font-weight:normal }
 #next-step { background:#f6eee4; border-top-color:var(--wine) }
+
+.record { background:var(--sheet); border-block:1px solid var(--line); margin:22px 0; padding:16px clamp(16px,3vw,30px); min-width:0 }
+.record summary { cursor:pointer; color:var(--wine); font-size:1.15em }
+.record[open] summary { padding-bottom:12px; border-bottom:1px solid var(--line) }
