@@ -1,2 +1,28 @@
 {% extends "workbench/base.html" %}{% block content %}<h1>{{ upload.filename }}</h1><p>{{ upload.rows }} rows · {{ upload.headers|length }} columns · {{ upload.provenance|default:"Source unspecified" }}</p><section><h2>Preview</h2><div class="scroll"><table><tr>{% for col in upload.headers|slice:":50" %}<th>{{ col }}</th>{% endfor %}</tr>{% for row in upload.preview %}<tr>{% for v in row %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}</table></div></section>
-<form method="post" action="{% url 'experiment' %}">{% csrf_token %}<input type="hidden" name="dataset" value="{{ upload.pk }}"><section><h2>Column roles</h2><p>Select inputs available at prediction time and one numeric target.</p><div class="grid">{% for name in upload.headers %}<label>{{ name }}<select name="role_{{ forloop.counter0 }}"><option value="ignored">Ignore</option><option value="features">Numeric feature</option><option value="categorical">Categorical feature</option><option value="target">Target</option><option value="declared_outputs">Other output</option><option value="id">Row identity</option><option value="group">Group</option></select></label>{% endfor %}</div><label>Missing feature values<select name="missing_values"><option value="reject">Reject empty cells</option><option value="impute">Impute from labeled training rows</option></select></label></section>{% include "workbench/policy_fields.html" %}<section><h2>Acquisition budget</h2><div class="grid"><label>Initial labels<input type="number" min="2" name="initial" value="20" required></label><label>Batch size<input type="number" min="1" name="batch" value="10" required></label><label>Total labels<input type="number" min="2" name="total" value="100" required></label><label>Paired seeds<input name="paired_seeds" value="11,29,47" required></label><label>Split seed<input name="split_seed" type="number" value="4101" required></label><label>Target units<input name="units" placeholder="Unknown"></label></div><button>Freeze specification</button></section></form>{% endblock %}
+<form method="post" action="{% url 'experiment' %}">{% csrf_token %}<input type="hidden" name="dataset" value="{{ upload.pk }}"><section><h2>Map your columns</h2>
+<p>Choose one numeric target to predict and at least one input you would know before measuring it. Leave unrelated columns on Ignore.</p>
+{% if demo %}<p class="intro">In this synthetic example, thickness and material predict strength. The sample ID identifies each specimen. You can use this mapping as it is.</p>{% endif %}
+<div class="role-list">{% for column in mapping %}<label>{{ column.name }}
+<small>Example value · {{ column.sample|default:"No preview" }}</small>
+<select name="role_{{ forloop.counter0 }}" class="column-role">{% for value,title in roles %}<option value="{{ value }}"{% if value == column.role %} selected{% endif %}>{{ title }}</option>{% endfor %}</select>
+</label>{% endfor %}</div>
+<p id="mapping-status" aria-live="polite"></p><a href="{% url 'guide' %}#roles" target="_blank" rel="noopener">Column role guide (opens a new tab)</a>
+<label>Missing feature values<select name="missing_values"><option value="reject">Reject empty cells</option><option value="impute">Impute from labeled training rows</option></select></label></section>{% include "workbench/policy_fields.html" %}<section><h2>Label budget</h2><p>The model starts with the initial labels, then requests one batch at a time until it reaches the total.</p><div class="grid"><label>Initial labels<input type="number" min="2" name="initial" value="20" required></label><label>Batch size<input type="number" min="1" name="batch" value="10" required></label><label>Total labels<input type="number" min="2" name="total" value="100" required></label><label>Paired seeds<input name="paired_seeds" value="11,29,47" required></label><label>Split seed<input name="split_seed" type="number" value="4101" required></label><label>Target units<input name="units" placeholder="Unknown"></label></div><button>Review experiment</button></section></form>
+<script>
+(() => {
+  const fields = [...document.querySelectorAll(".column-role")];
+  const status = document.getElementById("mapping-status");
+  function check() {
+    const count = role => fields.filter(field => field.value === role).length;
+    const inputs = count("features") + count("categorical");
+    let message = "";
+    if (count("target") !== 1) message = "Choose exactly one target.";
+    else if (!inputs) message = "Choose at least one input.";
+    else if (count("id") > 1 || count("group") > 1) message = "Choose at most one row ID and one group.";
+    status.textContent = message || (inputs + " inputs and one target selected.");
+    fields[0].setCustomValidity(message);
+  }
+  fields.forEach(field => field.addEventListener("change", check));
+  check();
+})();
+</script>{% endblock %}

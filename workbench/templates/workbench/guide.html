@@ -1,0 +1,20 @@
+{% extends "workbench/base.html" %}
+{% block title %}User guide{% endblock %}
+{% block content %}
+<h1>Your first experiment</h1>
+<p>Suppose you can afford to measure 100 specimens. Would a model learn more if you picked them randomly or chose the ones its trees disagree about? Try both approaches on data whose outcomes you already know.</p>
+<section><h2>Choose your dataset</h2><p>From the <a href="{% url 'home' %}">workbench</a>, choose <strong>Try the synthetic example</strong> for a guided first run. For your own measurements, upload a comma-separated UTF-8 CSV with a header, 200–10,000 rows, and a numeric outcome for every row. The file limit is 10 MiB. Add the source so others know where it came from.</p></section>
+<section id="roles"><h2>Map each column</h2><p>Check the preview. For the synthetic materials dataset, the mapping looks like this.</p>
+<div class="scroll"><table><thead><tr><th>Column</th><th>Role</th><th>Why</th></tr></thead><tbody>
+<tr><td>sample_id</td><td>Row ID</td><td>A unique, stable name for each specimen.</td></tr>
+<tr><td>thickness_mm</td><td>Numeric input</td><td>A measurement available before testing strength.</td></tr>
+<tr><td>material</td><td>Categorical input</td><td>A known category, such as A, B or C.</td></tr>
+<tr><td>strength_mpa</td><td>Target</td><td>The number you want to predict.</td></tr>
+</tbody></table></div>
+<p>Use <strong>Group</strong> when several rows describe the same item, so those rows stay together in the split. Mark a second measured outcome as <strong>Other output</strong>. Use <strong>Ignore</strong> for notes or columns that reveal the answer. If inputs contain blank cells, choose imputation to fill them using labeled training data.</p></section>
+<section><h2>Set the budget and run</h2><p>With 20 initial labels and batches of 10, each method acquires 80 more labels to reach 100. Paired seeds repeat this comparison from matching starting samples.</p>
+<p>Select <strong>Review experiment</strong>, confirm the target, inputs, and split sizes, then choose <strong>Development · validation only</strong> and <strong>Queue experiment</strong>. The worker runs in the background. Refresh the run page to check its progress.</p></section>
+<section><h2>Read the result</h2><p>Open <strong>View results</strong> and compare methods at the same label count. If strength is measured in MPa, an MAE of 3 means the predictions missed by 3 MPa on average. Look across seeds before choosing a method. Use <strong>Download verified ZIP</strong> to inspect predictions and metrics.</p>
+<p>Use validation while trying different settings. Final evaluation opens the held-out test and records an inspection.</p></section>
+<a class="btn" href="{% url 'home' %}">Open workbench</a>
+{% endblock %}

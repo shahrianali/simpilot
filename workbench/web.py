@@ -80,6 +80,25 @@ def home(request):
                                                  "uploads":Upload.objects.filter(workspace=request.workspace).order_by("-created")[:10] if not request.viewer else [], "viewer":request.viewer, "workspace":request.workspace})
 
 
+def example_csv():
+    """Fabricated specimens for the guided materials experiment."""
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(["sample_id", "thickness_mm", "material", "strength_mpa"])
+    for i in range(240):
+        thickness = 1 + i // 3
+        material = ("A", "B", "C")[i % 3]
+        strength = round(5 + thickness * 0.4 + (i % 3)*2 + ((i*11) % 7)*0.1, 2)
+        writer.writerow([f"S{i+1:03}", thickness, material, strength])
+    return output.getvalue().encode()
+
+
+@require_POST
+@transaction.atomic
+def example(request):
+    return import_csv(request, example_csv(), "synthetic-materials.csv", "Generated teaching example")
+
+
 @require_POST
 @transaction.atomic
 def upload(request):
@@ -88,7 +107,10 @@ def upload(request):
         raise ValueError("Select a CSV file.")
     if file.size>LIMIT:
         return problem(request,"Maximum upload size is 10 MiB.",413)
-    raw = file.read()
+    return import_csv(request, file.read(), file.name, request.POST.get("provenance", ""))
+
+
+def import_csv(request, raw, filename, provenance):
     rows = csv.reader(io.StringIO(raw.decode("utf-8"),newline=""),strict=True)
     names = [name.strip() for name in next(rows,[])]
     if not names or "" in names or len(set(names))!=len(names):
@@ -112,8 +134,8 @@ def upload(request):
         tmp.write(raw)
         tmp.flush()
         snapshot_csv({"source":"csv","path":tmp.name}, request.workspace)
-    item = Upload.objects.create(workspace=request.workspace, filename=file.name[:255],sha256=sha,headers=names,rows=count,
-                                 preview=preview,provenance=request.POST.get("provenance","")[:500])
+    item = Upload.objects.create(workspace=request.workspace, filename=filename[:255],sha256=sha,headers=names,rows=count,
+                                 preview=preview,provenance=provenance[:500])
     if api(request):
         return JsonResponse(dict(id=item.pk,rows=count,headers=names),status=201)
     return redirect("inspect",pk=item.pk)
@@ -126,7 +148,13 @@ def inspect(request,pk):
     item = get_object_or_404(Upload,workspace=request.workspace,pk=pk)
     if api(request):
         return JsonResponse({k:getattr(item,k) for k in ("id","filename","sha256","headers","rows","preview","provenance")})
-    return render(request,"workbench/inspect.html",{"upload":item, "defaults":resolve_policies({}),
+    demo = item.sha256 == hashlib.sha256(example_csv()).hexdigest()
+    roles = [("ignored", "Ignore"), ("features", "Numeric input"), ("categorical", "Categorical input"),
+             ("target", "Target"), ("declared_outputs", "Other output"), ("id", "Row ID"), ("group", "Group")]
+    columns = [dict(name=name, sample=item.preview[0][i] if item.preview and i < len(item.preview[0]) else "",
+                    role=("id", "features", "categorical", "target")[i] if demo else "ignored")
+               for i, name in enumerate(item.headers)]
+    return render(request,"workbench/inspect.html",{"upload":item, "mapping":columns, "roles":roles, "demo":demo, "defaults":resolve_policies({}),
                                                      "algorithms":list(ALGORITHMS)})
 
 
@@ -235,7 +263,7 @@ def run_page(request,pk):
         return JsonResponse(dict(run=pk,mode=run.mode,spec=run.spec_id,attempt=details(a),
                                  policies=variants,reference_policy=resolve_reference(run.spec.config, variants),
                                  history=list(attempts.values("id","number","state"))))
-    return render(request,"workbench/run.html",dict(run=run,attempt=a,attempts=attempts,current=a.pk==attempts[0].pk,
+    return render(request,"workbench/run.html",dict(run=run,attempt=a,attempts=attempts,viewer=request.viewer,current=a.pk==attempts[0].pk,
                                                     key=uuid.uuid4(),last=a.checkpoints[-1:] or []))
 
 

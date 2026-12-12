@@ -1,4 +1,5 @@
 from django.urls import path
+from django.views.generic import TemplateView
 from django.contrib.auth.views import LoginView, LogoutView
 from . import web, results, workspaces
 
@@ -15,6 +16,8 @@ for prefix, alias in [("", ""),("api/", "api_")]:
         urlpatterns.append(path(prefix+"runs/<uuid:pk>/"+action+"/",web.action,{"action":action},name=alias+action))
 
 urlpatterns += [
+    path("guide/", TemplateView.as_view(template_name="workbench/guide.html"), name="guide"),
+    path("datasets/example/", web.example, name="example"),
     path("workspaces/login/", LoginView.as_view(template_name="workbench/login.html"), name="workspace_login"),
     path("workspaces/logout/", LogoutView.as_view(), name="workspace_logout"),
     path("workspaces/", workspaces.directory, name="workspaces"),
