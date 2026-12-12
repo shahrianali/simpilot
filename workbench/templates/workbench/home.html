@@ -1,7 +1,13 @@
 {% extends "workbench/base.html" %}{% block title %}Experiment workbench{% endblock %}{% block content %}
-<h1>{{ workspace.name|default:"Experiment workbench" }}</h1>{% if not viewer %}
-<div class="intro"><h2>Which samples should you measure next?</h2>
-<p>Compare ways of choosing training examples with the same label budget. Try 240 synthetic material samples with the columns already mapped, or upload your own measurements below.</p>
-<div class="actions"><form method="post" action="{% url 'example' %}">{% csrf_token %}<button>Try the synthetic example</button></form><a href="{% url 'guide' %}">Walk through an experiment</a></div></div>
-<div class="grid"><section><h2>Import a dataset</h2><form method="post" enctype="multipart/form-data" action="{% url 'upload' %}">{% csrf_token %}<label>CSV file<input required type="file" name="file" accept=".csv,text/csv"></label><small>UTF-8 CSV · 200–10,000 rows · up to 10 MiB</small><label>Data source<input name="provenance" maxlength="500" placeholder="Origin or generation method"></label><button>Inspect dataset</button></form></section><section><h2>Recent datasets</h2>{% for u in uploads %}<p><a href="{% url 'inspect' u.pk %}">{{ u.filename }}</a><br><small>{{ u.rows }} rows · {{ u.headers|length }} columns</small></p>{% empty %}<p>No uploaded datasets yet.</p>{% endfor %}</section></div>{% endif %}
+{% if workspace or viewer %}<h1>{{ workspace.name|default:"Experiment workbench" }}</h1>{% endif %}
+{% if not viewer %}
+<div class="hero">
+<div class="hero-copy">
+{% if workspace %}<h2>Which samples should you measure next?</h2>{% else %}<h1>Which samples should you <em>measure next?</em></h1>{% endif %}
+<p>Compare sampling methods at the same label budget. Start with 240 synthetic material specimens, or bring your own measurements.</p>
+<div class="actions"><form method="post" action="{% url 'example' %}">{% csrf_token %}<button>Try the synthetic example</button></form><a href="#import">Upload your CSV ↓</a></div>
+</div>
+{% include "workbench/experiment_stage.html" %}
+</div>
+<div class="grid"><section id="import"><h2>Import a dataset</h2><form method="post" enctype="multipart/form-data" action="{% url 'upload' %}">{% csrf_token %}<label>CSV file<input required type="file" name="file" accept=".csv,text/csv"></label><small>UTF-8 CSV · 200–10,000 rows · up to 10 MiB</small><label>Data source<input name="provenance" maxlength="500" placeholder="Origin or generation method"></label><button>Inspect dataset</button></form></section><section><h2>Recent datasets</h2>{% for u in uploads %}<p><a href="{% url 'inspect' u.pk %}">{{ u.filename }}</a><br><small>{{ u.rows }} rows · {{ u.headers|length }} columns</small></p>{% empty %}<p>No uploaded datasets yet.</p>{% endfor %}</section></div>{% endif %}
 <section><h2>Recent runs</h2><div class="scroll"><table><tr><th>Run</th><th>Mode</th><th>Created</th><th>Status</th></tr>{% for r in runs %}<tr><td><a href="{% url 'run' r.pk %}">{{ r.pk|stringformat:"s"|slice:":8" }}</a></td><td>{{ r.mode }}</td><td>{{ r.created|date:"Y-m-d H:i" }}</td><td>{{ r.runattempt_set.all.0.state }}</td></tr>{% empty %}<tr><td colspan="4">No runs submitted yet.</td></tr>{% endfor %}</table></div></section>{% endblock %}

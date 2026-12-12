@@ -1,0 +1,38 @@
+<figure class="specimen-stage" aria-label="Synthetic example walkthrough">
+  <div class="paper-stack">
+    <div class="paper back" aria-hidden="true"></div><div class="paper middle" aria-hidden="true"></div>
+    <div class="paper front">
+      <div class="paper-title">Synthetic materials</div>
+      <div class="stage-panel" id="stage-sample"><i>Specimen S001</i>
+        <dl><dt>Thickness</dt><dd>1 mm</dd><dt>Material</dt><dd>A</dd><dt>Strength</dt><dd>5.4 MPa</dd></dl>
+      </div>
+      <div class="stage-panel" id="stage-mapping" hidden><i>Column mapping</i>
+        <dl><dt>Thickness</dt><dd>Numeric input</dd><dt>Material</dt><dd>Category</dd><dt>Strength</dt><dd>Target</dd></dl>
+      </div>
+      <div class="stage-panel" id="stage-budget" hidden><i>Measurement budget</i>
+        <dl><dt>Starting labels</dt><dd>20</dd><dt>Per round</dt><dd>10</dd><dt>Total labels</dt><dd>100</dd></dl>
+      </div>
+    </div>
+  </div>
+  <div class="stage-controls" aria-label="Preview steps" role="group" hidden>
+    <button type="button" aria-controls="stage-sample" aria-pressed="true">Sample</button>
+    <button type="button" aria-controls="stage-mapping" aria-pressed="false">Mapping</button>
+    <button type="button" aria-controls="stage-budget" aria-pressed="false">Budget</button>
+  </div>
+</figure>
+<script>
+(() => {
+  const stage = document.currentScript.previousElementSibling;
+  const controls = stage.querySelector(".stage-controls");
+  controls.hidden = false;
+  controls.addEventListener("click", event => {
+    const chosen = event.target.closest("button");
+    if (!chosen) return;
+    for (const button of controls.querySelectorAll("button")) {
+      const current = button === chosen;
+      button.setAttribute("aria-pressed", String(current));
+      document.getElementById(button.getAttribute("aria-controls")).hidden = !current;
+    }
+  });
+})();
+</script>
