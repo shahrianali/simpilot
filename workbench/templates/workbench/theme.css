@@ -81,3 +81,9 @@ img { display:block; max-width:100% }
  header nav { display:grid; grid-template-columns:repeat(3,max-content); column-gap:20px; row-gap:8px; padding-block:12px }
  .brand { grid-column:1/-1 }
 }
+
+.field-note { margin:22px 4px 24px; padding:16px 22px; border:1px solid var(--line); border-left:4px solid var(--wine); background:#fffaf0; box-shadow:3px 4px 0 #e7decc,5px 6px 0 #f4eddf; overflow-wrap:anywhere }
+.field-note i { color:var(--wine) }
+.field-note p { margin:5px 0; font-size:clamp(20px,3vw,26px); line-height:1.25 }
+.field-note strong { font-size:1.4em; font-weight:normal }
+#next-step { background:#f6eee4; border-top-color:var(--wine) }

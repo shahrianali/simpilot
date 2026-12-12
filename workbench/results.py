@@ -53,6 +53,11 @@ def results(request,pk):
         return JsonResponse(dict(complete=True,panels=panels,sample=samples,policies=variants,reference_policy=reference,
                                  metrics=list(a.metricpoint_set.values("seed","policy","labels","split","predictor","metric","value"))))
     for panel in panels:
+        last = max(panel["summary"], key=lambda row: int(row["labels"]))
+        errors = {p["id"]: float(last[p["id"] + "_mae_mean"]) for p in variants}
+        best = min(errors.values())
+        panel.update(labels=last["labels"], error=best, methods=", ".join(
+            (p.get("label") or p["id"]).replace("_", " ") for p in variants if errors[p["id"]] == best))
         panel["rows"] = [
             (row["labels"], [row[f"{variant_id}_{metric}_mean"] for variant_id, metric in columns])
             for row in panel["summary"]

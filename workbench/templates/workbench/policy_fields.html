@@ -1,5 +1,5 @@
 <section>
-<h2>Acquisition policies</h2>
+<h2>How should the program choose rows?</h2><p>Keep the defaults for your first run. One method picks rows at random. The other picks rows where the trees in its model disagree most.</p>
 <p>The default comparison uses {% for p in defaults %}{{ p.strategy }} v{{ p.version }}{% if not forloop.last %} and {% endif %}{% endfor %}.</p>
 <label><input type="checkbox" name="custom_policies" id="custom-policies" disabled style="width:auto"> Configure policy variants</label>
 <fieldset id="policy-editor" hidden disabled>
